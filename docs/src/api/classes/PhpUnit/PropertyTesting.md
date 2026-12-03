@@ -9,7 +9,7 @@ description: "The fluent entry point a PHPUnit TestCase mixes in:"
 
 `Rasuvaeff\PropertyTesting\PhpUnit\PropertyTesting`
 
-**Trait** — **Package:** [property-testing-phpunit](https://github.com/rasuvaeff/property-testing-phpunit) — [Source](https://github.com/rasuvaeff/property-testing-phpunit/blob/6231af056e9e5e7c6f2e43fb5ed5906a9b103d18/src/PhpUnit/PropertyTesting.php#L25) — **Version:** v1.1.0
+**Trait** — **Package:** [property-testing-phpunit](https://github.com/rasuvaeff/property-testing-phpunit) — [Source](https://github.com/rasuvaeff/property-testing-phpunit/blob/d17bb94f5137c940ecaebc830311b63a84cac614/src/PhpUnit/PropertyTesting.php#L25) — **Version:** v1.2.3
 
 The fluent entry point a PHPUnit TestCase mixes in:
 

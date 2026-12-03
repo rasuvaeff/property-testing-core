@@ -9,7 +9,7 @@ description: "Facade with static factories for the built-in ArbitraryInterfaces.
 
 `Rasuvaeff\PropertyTesting\Gen`
 
-**Class** — **Package:** [property-testing-core](https://github.com/rasuvaeff/property-testing-core) — [Source](https://github.com/rasuvaeff/property-testing-core/blob/master/src/Gen.php#L59) — **Version:** working tree
+**Class** — **Package:** [property-testing-core](https://github.com/rasuvaeff/property-testing-core) — [Source](https://github.com/rasuvaeff/property-testing-core/blob/master/src/Gen.php#L56) — **Version:** working tree
 
 Facade with static factories for the built-in ArbitraryInterfaces.
 
@@ -386,11 +386,12 @@ static swarm(\ArbitraryInterface<\TValue> $arbitrary): ArbitraryInterface
 Swarm testing over a choice generator: each generated case may only use
 some of $arbitrary's variants, drawn afresh per case and never empty.
 
-- `$arbitrary` — A choice generator: `oneOf`(), `elements`(), `frequency`(), `commands`(), or any [`Swarmable`](/api/classes/Swarmable).
+- `$arbitrary` — A choice generator: `oneOf`(), `elements`(), `frequency`(), `commands`(), `rules`(), or any [`Swarmable`](/api/classes/Swarmable).
 
 ```php
 Gen::swarm(Gen::oneOf('push', 'pop', 'flush'));   // one case sees, say, only 'pop' and 'flush'
 Gen::swarm(Gen::commands($model, $commands));   // one sequence uses a subset of the commands
+Gen::swarm(Gen::rules(QueueMachine::class));      // one sequence uses a subset of the #[Rule] methods
 ```
 
 Uniform draws from the full alphabet make every case look alike, and the
@@ -979,6 +980,12 @@ instance method, or a guard that does not exist is refused here, by name.
 The [`StateMachine\Command`](/api/classes/StateMachine/Command) interface
 stays the primitive for a machine whose model is a separate value;
 this is the shape for the common case where the model is a few fields.
+
+The result is swarmable: `Gen::swarm(Gen::rules(Machine::class))`
+restricts each sequence to a random, non-empty subset of the rules, one
+variant per `#[Rule]` method in declaration order — a rule with
+parameters is kept or dropped whole. A non-zero $minLength can starve a
+subset into [`GenerationExhaustedException`](/api/classes/GenerationExhaustedException), as with `commands`().
 
 ### sample()
 

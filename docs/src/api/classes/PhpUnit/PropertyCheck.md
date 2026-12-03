@@ -9,7 +9,7 @@ description: "Fluent builder mapping the engine's structured PropertyResult onto
 
 `Rasuvaeff\PropertyTesting\PhpUnit\PropertyCheck`
 
-**Class** — **Package:** [property-testing-phpunit](https://github.com/rasuvaeff/property-testing-phpunit) — [Source](https://github.com/rasuvaeff/property-testing-phpunit/blob/6231af056e9e5e7c6f2e43fb5ed5906a9b103d18/src/PhpUnit/PropertyCheck.php#L50) — **Version:** v1.1.0
+**Class** — **Package:** [property-testing-phpunit](https://github.com/rasuvaeff/property-testing-phpunit) — [Source](https://github.com/rasuvaeff/property-testing-phpunit/blob/d17bb94f5137c940ecaebc830311b63a84cac614/src/PhpUnit/PropertyCheck.php#L42) — **Version:** v1.2.3
 
 Fluent builder mapping the engine's structured PropertyResult onto PHPUnit:
 a pass counts one assertion, every failing outcome surfaces as one
@@ -251,6 +251,21 @@ Replays the shrink descent of an earlier failure, as reported by
 seed of the run that produced it — the steps mean nothing against
 another one — so check() refuses a path without a seed()
 or a `PROPERTY_SEED`.
+
+### failOn()
+
+```php
+failOn(int $levels): PhpUnit\PropertyCheck
+```
+
+PHP diagnostics of these levels (`E_WARNING`, `E_DEPRECATED`, … as a
+bitmask) raised while the body runs fail the run with an
+`\ErrorException` at the place they were raised — a counterexample that
+shrinks like any other, instead of a line PHPUnit collects for a green
+suite. 0 (the default) changes nothing. A diagnostic silenced with `@`
+stays silent; one this does not claim goes on to PHPUnit's own handler.
+
+The same knob as the Testo adapter's `#[Property(failOn: …)]`.
 
 ### auto()
 

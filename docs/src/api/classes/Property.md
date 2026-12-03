@@ -9,7 +9,7 @@ description: "Marks a test method as a property: the PropertyInterceptor takes o
 
 `Rasuvaeff\PropertyTesting\Property`
 
-**Class** — **Package:** [property-testing-testo](https://github.com/rasuvaeff/property-testing-testo) — [Source](https://github.com/rasuvaeff/property-testing-testo/blob/8cb3fc903a037355e9c2ec144ffbf9ab483a1186/src/Property.php#L35) — **Version:** v1.2.1
+**Class** — **Package:** [property-testing-testo](https://github.com/rasuvaeff/property-testing-testo) — [Source](https://github.com/rasuvaeff/property-testing-testo/blob/4bd5069866e9fb205d2131fdb8d6807b7a0916b3/src/Property.php#L35) — **Version:** v1.4.1
 
 **Implements:** `Testo\Pipeline\Attribute\Interceptable`
 

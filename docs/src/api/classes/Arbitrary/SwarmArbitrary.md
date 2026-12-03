@@ -9,7 +9,7 @@ description: "Swarm testing over a choice generator: every generated case may on
 
 `Rasuvaeff\PropertyTesting\Arbitrary\SwarmArbitrary`
 
-**Class** — **Package:** [property-testing-core](https://github.com/rasuvaeff/property-testing-core) — [Source](https://github.com/rasuvaeff/property-testing-core/blob/master/src/Arbitrary/SwarmArbitrary.php#L51) — **Version:** working tree
+**Class** — **Package:** [property-testing-core](https://github.com/rasuvaeff/property-testing-core) — [Source](https://github.com/rasuvaeff/property-testing-core/blob/master/src/Arbitrary/SwarmArbitrary.php#L52) — **Version:** working tree
 
 **Implements:** [`ArbitraryInterface`](/api/classes/ArbitraryInterface)
 
@@ -31,6 +31,7 @@ al., *Swarm Testing* (ISSTA 2012), and it costs one extra draw per case.
 ```php
 Gen::swarm(Gen::oneOf('push', 'pop', 'flush'));   // one case sees, say, only 'pop' and 'flush'
 Gen::swarm(Gen::commands($model, $commands));   // one sequence uses a subset of the commands
+Gen::swarm(Gen::rules(QueueMachine::class));      // one sequence uses a subset of the #[Rule] methods
 ```
 
 Shrinking stays inside the subset the case was generated from: the tree
@@ -61,7 +62,7 @@ __construct(
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `$source` | `\ArbitraryInterface<\Arbitrary\TValue>` | *required* | A choice generator — `Gen::oneOf()`, `Gen::elements()`, `Gen::frequency()`, `Gen::commands()`, or any [`Swarmable`](/api/classes/Swarmable) of your own. |
+| `$source` | `\ArbitraryInterface<\Arbitrary\TValue>` | *required* | A choice generator — `Gen::oneOf()`, `Gen::elements()`, `Gen::frequency()`, `Gen::commands()`, `Gen::rules()`, or any [`Swarmable`](/api/classes/Swarmable) of your own. |
 
 ## Methods
 

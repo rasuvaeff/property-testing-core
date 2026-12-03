@@ -9,7 +9,7 @@ description: "The Testo adapter for a Property: resolves the test framework's co
 
 `Rasuvaeff\PropertyTesting\Testo\PropertyInterceptor`
 
-**Class** — **Package:** [property-testing-testo](https://github.com/rasuvaeff/property-testing-testo) — [Source](https://github.com/rasuvaeff/property-testing-testo/blob/8cb3fc903a037355e9c2ec144ffbf9ab483a1186/src/Testo/PropertyInterceptor.php#L66) — **Version:** v1.2.1
+**Class** — **Package:** [property-testing-testo](https://github.com/rasuvaeff/property-testing-testo) — [Source](https://github.com/rasuvaeff/property-testing-testo/blob/4bd5069866e9fb205d2131fdb8d6807b7a0916b3/src/Testo/PropertyInterceptor.php#L57) — **Version:** v1.4.1
 
 **Implements:** `Testo\Pipeline\Middleware\TestRunInterceptor`, `Testo\Pipeline\Interceptor`
 

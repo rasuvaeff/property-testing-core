@@ -9,7 +9,7 @@ description: "Marks a public method of a rule-based machine as one step the gene
 
 `Rasuvaeff\PropertyTesting\StateMachine\Rule`
 
-**Class** — **Package:** [property-testing-core](https://github.com/rasuvaeff/property-testing-core) — [Source](https://github.com/rasuvaeff/property-testing-core/blob/master/src/StateMachine/Rule.php#L22) — **Version:** working tree
+**Class** — **Package:** [property-testing-core](https://github.com/rasuvaeff/property-testing-core) — [Source](https://github.com/rasuvaeff/property-testing-core/blob/master/src/StateMachine/Rule.php#L27) — **Version:** working tree
 
 Marks a public method of a rule-based machine as one step the generated
 sequence may take. Its parameters are drawn the way a property's are —
@@ -22,15 +22,22 @@ The body is the step: it drives the system under test, updates the model
 the machine keeps as its own state, and asserts — an exception is the
 failed postcondition. See [`Gen`](/api/classes/Gen)::rules().
 
+A rule whose only interesting choice is an enum — one `tryTransition(Transition $t)`
+for a whole lifecycle — is one swarm variant, so swarming such a machine keeps
+every transition every time. `perCase: true` splits it, for the swarm alone,
+into one variant per case.
+
 ## Constructor
 
 ```php
 __construct(
     ?string $generators = NULL,
+    bool $perCase = false,
 )
 ```
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `$generators` | `?string` | `NULL` | A public static method of the machine returning generators by parameter name, for the parameters a type cannot describe; null looks for `&lt;rule&gt;Generators()` and derives the rest from the signature either way. |
+| `$perCase` | `bool` | `false` | For [`Gen`](/api/classes/Gen)::swarm() only: the rule counts as one variant per case of its single enum parameter instead of one variant, so a swarmed sequence can leave some cases out. Plain generation is unchanged — same sequences for the same seed, with or without the flag. |
 

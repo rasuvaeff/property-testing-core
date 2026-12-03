@@ -984,7 +984,12 @@ this is the shape for the common case where the model is a few fields.
 The result is swarmable: `Gen::swarm(Gen::rules(Machine::class))`
 restricts each sequence to a random, non-empty subset of the rules, one
 variant per `#[Rule]` method in declaration order — a rule with
-parameters is kept or dropped whole. A non-zero $minLength can starve a
+parameters is kept or dropped whole, unless it is marked
+`#[Rule(perCase: true)]`: then it is one variant per case of its single
+enum parameter (in `cases()` order), so a machine driving its whole
+lifecycle through one `transition(Transition $t)` rule can be swarmed
+too. The flag touches the swarm alone — without `swarm()` the same seed
+draws the same sequence either way. A non-zero $minLength can starve a
 subset into [`GenerationExhaustedException`](/api/classes/GenerationExhaustedException), as with `commands`().
 
 ### sample()

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.8.0 — 2026-12-03
 
 - `#[Rule(perCase: true)]`: for `Gen::swarm(Gen::rules(...))`, a rule counts as one variant per case of its single enum parameter (in `cases()` order) instead of one variant, so a machine that drives its whole lifecycle through one `transition(Enum $t)` rule can be swarmed — a sequence may leave some transitions out (#213). The rule's other parameters are still drawn. The flag touches the swarm alone: without `swarm()` the same seed draws the same sequence with or without it, so stored counterexamples keep replaying. Refused by name when `Gen::rules()` reads the machine: zero or several enum parameters, a nullable or union-typed one, an enum without cases, an override for that parameter.
 

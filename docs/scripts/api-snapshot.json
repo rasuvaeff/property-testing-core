@@ -6257,14 +6257,14 @@
                 ],
                 "returnType": "Rasuvaeff\\PropertyTesting\\ArbitraryInterface",
                 "summary": "A sequence of steps over a rule-based machine: one class whose\n`#[Rule]` methods are the steps, whose `#[Invariant]` methods hold\nafter every step, and whose own fields are the model —\ncommands() without a class per command:",
-                "description": "final class QueueMachine\n    {\n        private array $model = [];\n\n        public function __construct(private readonly Queue $sut) }\n\n        #[Rule]\n        public function enqueue(int $value): void          // drawn like a property's parameters\n        {\n            $this->sut->push($value);\n            $this->model[] = $value;\n        }\n\n        #[Rule]\n        #[Precondition('notEmpty')]\n        public function dequeue(): void\n        {\n            Assert::same($this->sut->pop(), array_shift($this->model));\n        }\n\n        public function notEmpty(): bool { return $this->model !== []; }\n\n        #[Invariant]\n        public function sizeMatches(): void\n        {\n            Assert::same($this->sut->size(), count($this->model));\n        }\n    }\n\n    Gen::rules(QueueMachine::class)\n\nThe body calls \\Rasuvaeff\\PropertyTesting\\StateMachine\\RuleSequence::run()\nwith a factory for a fresh machine, which checks the invariants and\nwalks the steps — skipping one whose precondition is false in the\nmachine's current state, running the rule and then every invariant for\nthe others. An exception is the failed postcondition. Sequences are\ngenerated and shrunk exactly as \\Rasuvaeff\\PropertyTesting\\commands() sequences are: steps\ndropped, arguments simplified. Rule parameters are drawn as\n\\Rasuvaeff\\PropertyTesting\\forParameters() draws them, with overrides from a\n`public static function <rule>Generators(): array` or the method the\nattribute names. A machine with no rule, a rule that is not a public\ninstance method, or a guard that does not exist is refused here, by name.\n\nThe \\Rasuvaeff\\PropertyTesting\\StateMachine\\Command interface\nstays the primitive for a machine whose model is a separate value;\nthis is the shape for the common case where the model is a few fields.\n\nThe result is swarmable: `Gen::swarm(Gen::rules(Machine::class))`\nrestricts each sequence to a random, non-empty subset of the rules, one\nvariant per `#[Rule]` method in declaration order — a rule with\nparameters is kept or dropped whole. A non-zero $minLength can starve a\nsubset into \\Rasuvaeff\\PropertyTesting\\GenerationExhaustedException, as with \\Rasuvaeff\\PropertyTesting\\commands().",
+                "description": "final class QueueMachine\n    {\n        private array $model = [];\n\n        public function __construct(private readonly Queue $sut) }\n\n        #[Rule]\n        public function enqueue(int $value): void          // drawn like a property's parameters\n        {\n            $this->sut->push($value);\n            $this->model[] = $value;\n        }\n\n        #[Rule]\n        #[Precondition('notEmpty')]\n        public function dequeue(): void\n        {\n            Assert::same($this->sut->pop(), array_shift($this->model));\n        }\n\n        public function notEmpty(): bool { return $this->model !== []; }\n\n        #[Invariant]\n        public function sizeMatches(): void\n        {\n            Assert::same($this->sut->size(), count($this->model));\n        }\n    }\n\n    Gen::rules(QueueMachine::class)\n\nThe body calls \\Rasuvaeff\\PropertyTesting\\StateMachine\\RuleSequence::run()\nwith a factory for a fresh machine, which checks the invariants and\nwalks the steps — skipping one whose precondition is false in the\nmachine's current state, running the rule and then every invariant for\nthe others. An exception is the failed postcondition. Sequences are\ngenerated and shrunk exactly as \\Rasuvaeff\\PropertyTesting\\commands() sequences are: steps\ndropped, arguments simplified. Rule parameters are drawn as\n\\Rasuvaeff\\PropertyTesting\\forParameters() draws them, with overrides from a\n`public static function <rule>Generators(): array` or the method the\nattribute names. A machine with no rule, a rule that is not a public\ninstance method, or a guard that does not exist is refused here, by name.\n\nThe \\Rasuvaeff\\PropertyTesting\\StateMachine\\Command interface\nstays the primitive for a machine whose model is a separate value;\nthis is the shape for the common case where the model is a few fields.\n\nThe result is swarmable: `Gen::swarm(Gen::rules(Machine::class))`\nrestricts each sequence to a random, non-empty subset of the rules, one\nvariant per `#[Rule]` method in declaration order — a rule with\nparameters is kept or dropped whole, unless it is marked\n`#[Rule(perCase: true)]`: then it is one variant per case of its single\nenum parameter (in `cases()` order), so a machine driving its whole\nlifecycle through one `transition(Transition $t)` rule can be swarmed\ntoo. The flag touches the swarm alone — without `swarm()` the same seed\ndraws the same sequence either way. A non-zero $minLength can starve a\nsubset into \\Rasuvaeff\\PropertyTesting\\GenerationExhaustedException, as with \\Rasuvaeff\\PropertyTesting\\commands().",
                 "throws": [],
                 "throwsInBody": false,
                 "inheritedFrom": null,
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1387
+                "startLine": 1392
             },
             {
                 "name": "sample",
@@ -6301,7 +6301,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1408
+                "startLine": 1414
             },
             {
                 "name": "sampleShrinks",
@@ -6338,7 +6338,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1437
+                "startLine": 1443
             }
         ],
         "constants": [],
@@ -8861,6 +8861,12 @@
                 "summary": ""
             },
             {
+                "name": "swarmVariants",
+                "type": "non-empty-list<\\Rasuvaeff\\PropertyTesting\\ArbitraryInterface<\\Rasuvaeff\\PropertyTesting\\StateMachine\\RuleStep>>",
+                "readonly": true,
+                "summary": "The swarm's view: $stepGenerators, except that a `perCase` rule\nstands as one generator per case of its enum parameter, in `cases()` order."
+            },
+            {
                 "name": "invariants",
                 "type": "list<non-empty-string>",
                 "readonly": true,
@@ -8883,7 +8889,7 @@
         "isAbstract": false,
         "isThrowable": false,
         "summary": "What \\Rasuvaeff\\PropertyTesting\\Gen::rules() returns: a\nCommandSequenceArbitrary over the machine's step generators whose\nsequences are handed out as RuleSequences.",
-        "description": "It is a \\Rasuvaeff\\PropertyTesting\\Swarmable with one variant per `#[Rule]` method, in\ndeclaration order, so `Gen::swarm(Gen::rules(...))` restricts a sequence to\nsome of the rules. A rule with parameters is one variant: it is kept or\ndropped whole, never split by its arguments. Restricting delegates to the\nunderlying sequence generator, so the length bounds and the\n\\Rasuvaeff\\PropertyTesting\\GenerationExhaustedException edge they\ncarry behave exactly as for `swarm(commands(...))`, and the invariants are\ncarried over untouched.",
+        "description": "It is a \\Rasuvaeff\\PropertyTesting\\Swarmable with one variant per `#[Rule]` method, in\ndeclaration order, so `Gen::swarm(Gen::rules(...))` restricts a sequence to\nsome of the rules. A rule with parameters is one variant — kept or dropped\nwhole — unless it is `#[Rule(perCase: true)]`: then each case of its enum\nparameter is a variant of its own, in `cases()` order. That split exists in\nthe swarm's view alone; \\Rasuvaeff\\PropertyTesting\\Internal\\generate() draws from one generator per rule\nexactly as without the flag, so a seed yields the same sequence either way\nand stored counterexamples keep replaying. Restricting delegates to the\nunderlying sequence generator, so the length bounds and the\n\\Rasuvaeff\\PropertyTesting\\GenerationExhaustedException edge they\ncarry behave exactly as for `swarm(commands(...))`, and the invariants are\ncarried over untouched.",
         "deprecated": null,
         "see": [],
         "extensionTags": {
@@ -8905,6 +8911,15 @@
                 "name": "steps",
                 "type": "\\Rasuvaeff\\PropertyTesting\\Arbitrary\\CommandSequenceArbitrary",
                 "description": "Generates sequences of \\Rasuvaeff\\PropertyTesting\\StateMachine\\RuleSteps, one generator per rule.",
+                "default": null,
+                "promoted": true,
+                "promotedVisibility": "private",
+                "readonly": true
+            },
+            {
+                "name": "variants",
+                "type": "\\Rasuvaeff\\PropertyTesting\\Arbitrary\\CommandSequenceArbitrary",
+                "description": "The same sequences over the swarm's view, where a `perCase` rule is one generator per case.",
                 "default": null,
                 "promoted": true,
                 "promotedVisibility": "private",
@@ -8945,7 +8960,7 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 47
+                "startLine": 53
             },
             {
                 "name": "variantCount",
@@ -8962,7 +8977,7 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 63
+                "startLine": 69
             },
             {
                 "name": "withVariants",
@@ -8971,7 +8986,7 @@
                     {
                         "name": "indices",
                         "type": "list<int>",
-                        "description": "Rule positions to keep, in `#[Rule]` declaration order.",
+                        "description": "Variant positions to keep: rules in `#[Rule]` declaration order, a `perCase` rule's cases in `cases()` order.",
                         "default": null,
                         "variadic": false
                     }
@@ -8992,12 +9007,12 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 74
+                "startLine": 80
             }
         ],
         "constants": [],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Internal/RuleSequenceArbitrary.php#L32",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Internal/RuleSequenceArbitrary.php#L36",
         "implementedBy": []
     },
     {
@@ -16515,7 +16530,7 @@
         "isAbstract": false,
         "isThrowable": false,
         "summary": "Marks a public method of a rule-based machine as one step the generated\nsequence may take. Its parameters are drawn the way a property's are —\nfrom an override, the docblock, then the native type\n(\\Rasuvaeff\\PropertyTesting\\Gen::forParameters()); overrides come\nfrom a `public static function <rule>Generators(): array` on the machine,\nor from the method $generators names.",
-        "description": "The body is the step: it drives the system under test, updates the model\nthe machine keeps as its own state, and asserts — an exception is the\nfailed postcondition. See \\Rasuvaeff\\PropertyTesting\\Gen::rules().",
+        "description": "The body is the step: it drives the system under test, updates the model\nthe machine keeps as its own state, and asserts — an exception is the\nfailed postcondition. See \\Rasuvaeff\\PropertyTesting\\Gen::rules().\n\nA rule whose only interesting choice is an enum — one `tryTransition(Transition $t)`\nfor a whole lifecycle — is one swarm variant, so swarming such a machine keeps\nevery transition every time. `perCase: true` splits it, for the swarm alone,\ninto one variant per case.",
         "deprecated": null,
         "see": [],
         "extensionTags": [],
@@ -16533,13 +16548,22 @@
                 "promoted": true,
                 "promotedVisibility": "public",
                 "readonly": true
+            },
+            {
+                "name": "perCase",
+                "type": "bool",
+                "description": "For \\Rasuvaeff\\PropertyTesting\\Gen::swarm() only: the rule counts as one\nvariant per case of its single enum parameter instead of one variant, so a swarmed\nsequence can leave some cases out. Plain generation is unchanged — same sequences\nfor the same seed, with or without the flag.",
+                "default": "false",
+                "promoted": true,
+                "promotedVisibility": "public",
+                "readonly": true
             }
         ],
         "publicProperties": [],
         "publicMethods": [],
         "constants": [],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/StateMachine/Rule.php#L22",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/StateMachine/Rule.php#L27",
         "implementedBy": []
     },
     {

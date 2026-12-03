@@ -80,6 +80,7 @@
             "Rasuvaeff\\PropertyTesting\\Arbitrary\\UuidArbitrary",
             "Rasuvaeff\\PropertyTesting\\Enumerable",
             "Rasuvaeff\\PropertyTesting\\Internal\\LeafFallbackArbitrary",
+            "Rasuvaeff\\PropertyTesting\\Internal\\RuleSequenceArbitrary",
             "Rasuvaeff\\PropertyTesting\\Swarmable"
         ]
     },
@@ -2412,7 +2413,7 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 71
+                "startLine": 68
             }
         ],
         "constants": [],
@@ -2430,7 +2431,7 @@
         "isAbstract": false,
         "isThrowable": false,
         "summary": "Swarm testing over a choice generator: every generated case may only use\nsome of the variants, drawn afresh and never empty.",
-        "description": "Drawing uniformly from the whole alphabet, every case looks like every other\none — a long run of `oneOf('push', 'pop', 'flush')` almost always contains all\nthree. The bugs that need an operation to be *absent* (\"the bag breaks when\nno flush ever arrives\") are then astronomically rare, because avoiding one\nvariant for a hundred draws is a coin flipped a hundred times. Restricting\nthe alphabet per case makes those runs ordinary instead. This is Groce et\nal., *Swarm Testing* (ISSTA 2012), and it costs one extra draw per case.\n\n```php\nGen::swarm(Gen::oneOf('push', 'pop', 'flush'));   // one case sees, say, only 'pop' and 'flush'\nGen::swarm(Gen::commands($model, $commands));   // one sequence uses a subset of the commands\n```\n\nShrinking stays inside the subset the case was generated from: the tree\nreturned here is the restricted generator's own, so a counterexample found\nwithout `flush` cannot shrink to one containing it — which is what makes the\nfinding reproducible at all. The alphabet widens again on the next case, not\nduring a descent.\n\nTwo consequences worth knowing before reaching for it:\n\n- the subset is drawn once per generated value, so it covers exactly the\n  scope of the generator it wraps. `swarm(commands(...))` restricts a whole\n  sequence, which is the useful one; `arrayOf(swarm(oneOf(...)))` redraws\n  per element, which is not swarm testing but noise. Wrap the generator\n  whose scope you mean;\n- the counterexample reports the value, not the subset it came from. Seed\n  replay reproduces both; a counterexample read on its own does not say\n  which variants were available. Deliberate — the report describes the\n  input, and the subset is a property of how it was drawn.",
+        "description": "Drawing uniformly from the whole alphabet, every case looks like every other\none — a long run of `oneOf('push', 'pop', 'flush')` almost always contains all\nthree. The bugs that need an operation to be *absent* (\"the bag breaks when\nno flush ever arrives\") are then astronomically rare, because avoiding one\nvariant for a hundred draws is a coin flipped a hundred times. Restricting\nthe alphabet per case makes those runs ordinary instead. This is Groce et\nal., *Swarm Testing* (ISSTA 2012), and it costs one extra draw per case.\n\n```php\nGen::swarm(Gen::oneOf('push', 'pop', 'flush'));   // one case sees, say, only 'pop' and 'flush'\nGen::swarm(Gen::commands($model, $commands));   // one sequence uses a subset of the commands\nGen::swarm(Gen::rules(QueueMachine::class));      // one sequence uses a subset of the #[Rule] methods\n```\n\nShrinking stays inside the subset the case was generated from: the tree\nreturned here is the restricted generator's own, so a counterexample found\nwithout `flush` cannot shrink to one containing it — which is what makes the\nfinding reproducible at all. The alphabet widens again on the next case, not\nduring a descent.\n\nTwo consequences worth knowing before reaching for it:\n\n- the subset is drawn once per generated value, so it covers exactly the\n  scope of the generator it wraps. `swarm(commands(...))` restricts a whole\n  sequence, which is the useful one; `arrayOf(swarm(oneOf(...)))` redraws\n  per element, which is not swarm testing but noise. Wrap the generator\n  whose scope you mean;\n- the counterexample reports the value, not the subset it came from. Seed\n  replay reproduces both; a counterexample read on its own does not say\n  which variants were available. Deliberate — the report describes the\n  input, and the subset is a property of how it was drawn.",
         "deprecated": null,
         "see": [],
         "extensionTags": {
@@ -2450,7 +2451,7 @@
             {
                 "name": "source",
                 "type": "\\Rasuvaeff\\PropertyTesting\\ArbitraryInterface<\\Rasuvaeff\\PropertyTesting\\Arbitrary\\TValue>",
-                "description": "A choice generator — `Gen::oneOf()`, `Gen::elements()`,\n`Gen::frequency()`, `Gen::commands()`, or any \\Rasuvaeff\\PropertyTesting\\Swarmable of your own.",
+                "description": "A choice generator — `Gen::oneOf()`, `Gen::elements()`,\n`Gen::frequency()`, `Gen::commands()`, `Gen::rules()`, or any \\Rasuvaeff\\PropertyTesting\\Swarmable of your own.",
                 "default": null,
                 "promoted": false,
                 "promotedVisibility": "private",
@@ -2482,12 +2483,12 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 96
+                "startLine": 97
             }
         ],
         "constants": [],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Arbitrary/SwarmArbitrary.php#L51",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Arbitrary/SwarmArbitrary.php#L52",
         "implementedBy": []
     },
     {
@@ -4781,7 +4782,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 74
+                "startLine": 71
             },
             {
                 "name": "intBetween",
@@ -4811,7 +4812,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 85
+                "startLine": 82
             },
             {
                 "name": "intPositive",
@@ -4826,7 +4827,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 95
+                "startLine": 92
             },
             {
                 "name": "float",
@@ -4841,7 +4842,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 105
+                "startLine": 102
             },
             {
                 "name": "floatBetween",
@@ -4871,7 +4872,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 119
+                "startLine": 116
             },
             {
                 "name": "bool",
@@ -4886,7 +4887,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 127
+                "startLine": 124
             },
             {
                 "name": "string",
@@ -4901,7 +4902,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 137
+                "startLine": 134
             },
             {
                 "name": "stringAscii",
@@ -4916,7 +4917,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 147
+                "startLine": 144
             },
             {
                 "name": "stringOf",
@@ -4946,7 +4947,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 161
+                "startLine": 158
             },
             {
                 "name": "char",
@@ -4961,7 +4962,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 171
+                "startLine": 168
             },
             {
                 "name": "stringFrom",
@@ -4998,7 +4999,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 183
+                "startLine": 180
             },
             {
                 "name": "bytes",
@@ -5028,7 +5029,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 194
+                "startLine": 191
             },
             {
                 "name": "naughtyString",
@@ -5043,7 +5044,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 215
+                "startLine": 212
             },
             {
                 "name": "arrayOf",
@@ -5080,7 +5081,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 229
+                "startLine": 226
             },
             {
                 "name": "nonEmptyArrayOf",
@@ -5110,7 +5111,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 243
+                "startLine": 240
             },
             {
                 "name": "uniqueArrayOf",
@@ -5154,7 +5155,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 276
+                "startLine": 273
             },
             {
                 "name": "withEdgeCases",
@@ -5184,7 +5185,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 303
+                "startLine": 300
             },
             {
                 "name": "subset",
@@ -5221,7 +5222,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 324
+                "startLine": 321
             },
             {
                 "name": "dictOf",
@@ -5265,7 +5266,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 347
+                "startLine": 344
             },
             {
                 "name": "record",
@@ -5288,7 +5289,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 362
+                "startLine": 359
             },
             {
                 "name": "oneOf",
@@ -5316,7 +5317,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 383
+                "startLine": 380
             },
             {
                 "name": "forClass",
@@ -5360,7 +5361,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 425
+                "startLine": 422
             },
             {
                 "name": "forParameters",
@@ -5404,7 +5405,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 483
+                "startLine": 480
             },
             {
                 "name": "swarm",
@@ -5413,21 +5414,21 @@
                     {
                         "name": "arbitrary",
                         "type": "\\Rasuvaeff\\PropertyTesting\\ArbitraryInterface<\\Rasuvaeff\\PropertyTesting\\TValue>",
-                        "description": "A choice generator: \\Rasuvaeff\\PropertyTesting\\oneOf(), \\Rasuvaeff\\PropertyTesting\\elements(),\n\\Rasuvaeff\\PropertyTesting\\frequency(), \\Rasuvaeff\\PropertyTesting\\commands(), or any \\Rasuvaeff\\PropertyTesting\\Swarmable.",
+                        "description": "A choice generator: \\Rasuvaeff\\PropertyTesting\\oneOf(), \\Rasuvaeff\\PropertyTesting\\elements(),\n\\Rasuvaeff\\PropertyTesting\\frequency(), \\Rasuvaeff\\PropertyTesting\\commands(), \\Rasuvaeff\\PropertyTesting\\rules(), or any \\Rasuvaeff\\PropertyTesting\\Swarmable.",
                         "default": null,
                         "variadic": false
                     }
                 ],
                 "returnType": "Rasuvaeff\\PropertyTesting\\ArbitraryInterface",
                 "summary": "Swarm testing over a choice generator: each generated case may only use\nsome of $arbitrary's variants, drawn afresh per case and never empty.",
-                "description": "```php\nGen::swarm(Gen::oneOf('push', 'pop', 'flush'));   // one case sees, say, only 'pop' and 'flush'\nGen::swarm(Gen::commands($model, $commands));   // one sequence uses a subset of the commands\n```\n\nUniform draws from the full alphabet make every case look alike, and the\nbugs that need an operation to be *absent* stay out of reach. Shrinking\nstays inside the subset the case came from, so such a finding keeps\nreproducing — see \\Rasuvaeff\\PropertyTesting\\Arbitrary\\SwarmArbitrary for that and for the two\nconsequences (scope of the draw, and what the counterexample reports).",
+                "description": "```php\nGen::swarm(Gen::oneOf('push', 'pop', 'flush'));   // one case sees, say, only 'pop' and 'flush'\nGen::swarm(Gen::commands($model, $commands));   // one sequence uses a subset of the commands\nGen::swarm(Gen::rules(QueueMachine::class));      // one sequence uses a subset of the #[Rule] methods\n```\n\nUniform draws from the full alphabet make every case look alike, and the\nbugs that need an operation to be *absent* stay out of reach. Shrinking\nstays inside the subset the case came from, so such a finding keeps\nreproducing — see \\Rasuvaeff\\PropertyTesting\\Arbitrary\\SwarmArbitrary for that and for the two\nconsequences (scope of the draw, and what the counterexample reports).",
                 "throws": [],
                 "throwsInBody": false,
                 "inheritedFrom": null,
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 525
+                "startLine": 523
             },
             {
                 "name": "elements",
@@ -5455,7 +5456,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 544
+                "startLine": 542
             },
             {
                 "name": "constant",
@@ -5478,7 +5479,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 562
+                "startLine": 560
             },
             {
                 "name": "enum",
@@ -5501,7 +5502,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 577
+                "startLine": 575
             },
             {
                 "name": "floatSpecial",
@@ -5516,7 +5517,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 603
+                "startLine": 601
             },
             {
                 "name": "intRange",
@@ -5546,7 +5547,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 625
+                "startLine": 623
             },
             {
                 "name": "recursive",
@@ -5583,7 +5584,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 664
+                "startLine": 662
             },
             {
                 "name": "nullable",
@@ -5606,7 +5607,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 698
+                "startLine": 696
             },
             {
                 "name": "map",
@@ -5636,7 +5637,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 716
+                "startLine": 714
             },
             {
                 "name": "flatMap",
@@ -5666,7 +5667,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 736
+                "startLine": 734
             },
             {
                 "name": "filter",
@@ -5696,7 +5697,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 751
+                "startLine": 749
             },
             {
                 "name": "draw",
@@ -5719,7 +5720,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 788
+                "startLine": 786
             },
             {
                 "name": "composite",
@@ -5742,7 +5743,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 826
+                "startLine": 824
             },
             {
                 "name": "note",
@@ -5772,7 +5773,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 852
+                "startLine": 850
             },
             {
                 "name": "tuple",
@@ -5795,7 +5796,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 864
+                "startLine": 862
             },
             {
                 "name": "pair",
@@ -5825,7 +5826,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 886
+                "startLine": 884
             },
             {
                 "name": "triple",
@@ -5862,7 +5863,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 909
+                "startLine": 907
             },
             {
                 "name": "anyOf",
@@ -5890,7 +5891,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 936
+                "startLine": 934
             },
             {
                 "name": "frequency",
@@ -5913,7 +5914,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 959
+                "startLine": 957
             },
             {
                 "name": "uuid",
@@ -5928,7 +5929,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 972
+                "startLine": 970
             },
             {
                 "name": "randomEngine",
@@ -5943,7 +5944,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1005
+                "startLine": 1003
             },
             {
                 "name": "randomizer",
@@ -5958,7 +5959,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1016
+                "startLine": 1014
             },
             {
                 "name": "datetime",
@@ -5988,7 +5989,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1028
+                "startLine": 1026
             },
             {
                 "name": "ipv4",
@@ -6003,7 +6004,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1039
+                "startLine": 1037
             },
             {
                 "name": "ipv6",
@@ -6018,7 +6019,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1068
+                "startLine": 1066
             },
             {
                 "name": "email",
@@ -6033,7 +6034,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1092
+                "startLine": 1090
             },
             {
                 "name": "url",
@@ -6048,7 +6049,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1116
+                "startLine": 1114
             },
             {
                 "name": "mixed",
@@ -6076,7 +6077,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1165
+                "startLine": 1163
             },
             {
                 "name": "json",
@@ -6099,7 +6100,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1218
+                "startLine": 1216
             },
             {
                 "name": "jsonString",
@@ -6122,7 +6123,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1244
+                "startLine": 1242
             },
             {
                 "name": "regex",
@@ -6152,7 +6153,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1280
+                "startLine": 1278
             },
             {
                 "name": "stringMatching",
@@ -6182,7 +6183,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1293
+                "startLine": 1291
             },
             {
                 "name": "commands",
@@ -6226,7 +6227,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1315
+                "startLine": 1313
             },
             {
                 "name": "rules",
@@ -6256,14 +6257,14 @@
                 ],
                 "returnType": "Rasuvaeff\\PropertyTesting\\ArbitraryInterface",
                 "summary": "A sequence of steps over a rule-based machine: one class whose\n`#[Rule]` methods are the steps, whose `#[Invariant]` methods hold\nafter every step, and whose own fields are the model —\ncommands() without a class per command:",
-                "description": "final class QueueMachine\n    {\n        private array $model = [];\n\n        public function __construct(private readonly Queue $sut) }\n\n        #[Rule]\n        public function enqueue(int $value): void          // drawn like a property's parameters\n        {\n            $this->sut->push($value);\n            $this->model[] = $value;\n        }\n\n        #[Rule]\n        #[Precondition('notEmpty')]\n        public function dequeue(): void\n        {\n            Assert::same($this->sut->pop(), array_shift($this->model));\n        }\n\n        public function notEmpty(): bool { return $this->model !== []; }\n\n        #[Invariant]\n        public function sizeMatches(): void\n        {\n            Assert::same($this->sut->size(), count($this->model));\n        }\n    }\n\n    Gen::rules(QueueMachine::class)\n\nThe body calls \\Rasuvaeff\\PropertyTesting\\StateMachine\\RuleSequence::run()\nwith a factory for a fresh machine, which checks the invariants and\nwalks the steps — skipping one whose precondition is false in the\nmachine's current state, running the rule and then every invariant for\nthe others. An exception is the failed postcondition. Sequences are\ngenerated and shrunk exactly as \\Rasuvaeff\\PropertyTesting\\commands() sequences are: steps\ndropped, arguments simplified. Rule parameters are drawn as\n\\Rasuvaeff\\PropertyTesting\\forParameters() draws them, with overrides from a\n`public static function <rule>Generators(): array` or the method the\nattribute names. A machine with no rule, a rule that is not a public\ninstance method, or a guard that does not exist is refused here, by name.\n\nThe \\Rasuvaeff\\PropertyTesting\\StateMachine\\Command interface\nstays the primitive for a machine whose model is a separate value;\nthis is the shape for the common case where the model is a few fields.",
+                "description": "final class QueueMachine\n    {\n        private array $model = [];\n\n        public function __construct(private readonly Queue $sut) }\n\n        #[Rule]\n        public function enqueue(int $value): void          // drawn like a property's parameters\n        {\n            $this->sut->push($value);\n            $this->model[] = $value;\n        }\n\n        #[Rule]\n        #[Precondition('notEmpty')]\n        public function dequeue(): void\n        {\n            Assert::same($this->sut->pop(), array_shift($this->model));\n        }\n\n        public function notEmpty(): bool { return $this->model !== []; }\n\n        #[Invariant]\n        public function sizeMatches(): void\n        {\n            Assert::same($this->sut->size(), count($this->model));\n        }\n    }\n\n    Gen::rules(QueueMachine::class)\n\nThe body calls \\Rasuvaeff\\PropertyTesting\\StateMachine\\RuleSequence::run()\nwith a factory for a fresh machine, which checks the invariants and\nwalks the steps — skipping one whose precondition is false in the\nmachine's current state, running the rule and then every invariant for\nthe others. An exception is the failed postcondition. Sequences are\ngenerated and shrunk exactly as \\Rasuvaeff\\PropertyTesting\\commands() sequences are: steps\ndropped, arguments simplified. Rule parameters are drawn as\n\\Rasuvaeff\\PropertyTesting\\forParameters() draws them, with overrides from a\n`public static function <rule>Generators(): array` or the method the\nattribute names. A machine with no rule, a rule that is not a public\ninstance method, or a guard that does not exist is refused here, by name.\n\nThe \\Rasuvaeff\\PropertyTesting\\StateMachine\\Command interface\nstays the primitive for a machine whose model is a separate value;\nthis is the shape for the common case where the model is a few fields.\n\nThe result is swarmable: `Gen::swarm(Gen::rules(Machine::class))`\nrestricts each sequence to a random, non-empty subset of the rules, one\nvariant per `#[Rule]` method in declaration order — a rule with\nparameters is kept or dropped whole. A non-zero $minLength can starve a\nsubset into \\Rasuvaeff\\PropertyTesting\\GenerationExhaustedException, as with \\Rasuvaeff\\PropertyTesting\\commands().",
                 "throws": [],
                 "throwsInBody": false,
                 "inheritedFrom": null,
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1383
+                "startLine": 1387
             },
             {
                 "name": "sample",
@@ -6300,7 +6301,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1407
+                "startLine": 1408
             },
             {
                 "name": "sampleShrinks",
@@ -6337,12 +6338,12 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1436
+                "startLine": 1437
             }
         ],
         "constants": [],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Gen.php#L59",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Gen.php#L56",
         "implementedBy": []
     },
     {
@@ -8876,6 +8877,133 @@
         "root": "core",
         "rootVersion": "working tree",
         "rootReference": null,
+        "class": "Rasuvaeff\\PropertyTesting\\Internal\\RuleSequenceArbitrary",
+        "kind": "class",
+        "isApi": false,
+        "isAbstract": false,
+        "isThrowable": false,
+        "summary": "What \\Rasuvaeff\\PropertyTesting\\Gen::rules() returns: a\nCommandSequenceArbitrary over the machine's step generators whose\nsequences are handed out as RuleSequences.",
+        "description": "It is a \\Rasuvaeff\\PropertyTesting\\Swarmable with one variant per `#[Rule]` method, in\ndeclaration order, so `Gen::swarm(Gen::rules(...))` restricts a sequence to\nsome of the rules. A rule with parameters is one variant: it is kept or\ndropped whole, never split by its arguments. Restricting delegates to the\nunderlying sequence generator, so the length bounds and the\n\\Rasuvaeff\\PropertyTesting\\GenerationExhaustedException edge they\ncarry behave exactly as for `swarm(commands(...))`, and the invariants are\ncarried over untouched.",
+        "deprecated": null,
+        "see": [],
+        "extensionTags": {
+            "implements": [
+                "\\Rasuvaeff\\PropertyTesting\\Swarmable<\\Rasuvaeff\\PropertyTesting\\StateMachine\\RuleSequence>"
+            ],
+            "internal": [
+                "Built by {@see \\Rasuvaeff\\PropertyTesting\\Gen::rules()}."
+            ]
+        },
+        "extends": null,
+        "implements": [
+            "Rasuvaeff\\PropertyTesting\\Swarmable",
+            "Rasuvaeff\\PropertyTesting\\ArbitraryInterface"
+        ],
+        "attributes": [],
+        "constructorParams": [
+            {
+                "name": "steps",
+                "type": "\\Rasuvaeff\\PropertyTesting\\Arbitrary\\CommandSequenceArbitrary",
+                "description": "Generates sequences of \\Rasuvaeff\\PropertyTesting\\StateMachine\\RuleSteps, one generator per rule.",
+                "default": null,
+                "promoted": true,
+                "promotedVisibility": "private",
+                "readonly": true
+            },
+            {
+                "name": "invariants",
+                "type": "list<non-empty-string>",
+                "description": "The machine's invariant methods.",
+                "default": null,
+                "promoted": true,
+                "promotedVisibility": "private",
+                "readonly": true
+            }
+        ],
+        "publicProperties": [],
+        "publicMethods": [
+            {
+                "name": "generate",
+                "static": false,
+                "params": [
+                    {
+                        "name": "random",
+                        "type": "Rasuvaeff\\PropertyTesting\\Random",
+                        "description": "",
+                        "default": null,
+                        "variadic": false
+                    }
+                ],
+                "returnType": "Rasuvaeff\\PropertyTesting\\Shrinkable",
+                "summary": "Produce one random value from this arbitrary's space, together with its\nshrink tree. Candidates must be ordered most aggressive first (typically\ntoward a zero/empty/identity element) and every branch of the tree must\nbe finite, so shrinking terminates.",
+                "description": "",
+                "throws": [],
+                "throwsInBody": false,
+                "inheritedFrom": "Rasuvaeff\\PropertyTesting\\ArbitraryInterface",
+                "see": [],
+                "deprecated": null,
+                "attributes": [
+                    "Override"
+                ],
+                "startLine": 47
+            },
+            {
+                "name": "variantCount",
+                "static": false,
+                "params": [],
+                "returnType": "int",
+                "summary": "How many variants this generator chooses among. Must be positive: a\nchoice generator with nothing to choose from is not a choice, and\n\\Rasuvaeff\\PropertyTesting\\Arbitrary\\SwarmArbitrary rejects a\nsource that reports otherwise rather than drawing from an empty\nalphabet. Deliberately typed `int` and not `int<1, max>` — the bound is\na promise implementations make, and a swarm still checks it at runtime\nbecause it cannot analyse the implementations it will be handed.",
+                "description": "",
+                "throws": [],
+                "throwsInBody": false,
+                "inheritedFrom": "Rasuvaeff\\PropertyTesting\\Swarmable",
+                "see": [],
+                "deprecated": null,
+                "attributes": [
+                    "Override"
+                ],
+                "startLine": 63
+            },
+            {
+                "name": "withVariants",
+                "static": false,
+                "params": [
+                    {
+                        "name": "indices",
+                        "type": "list<int>",
+                        "description": "Rule positions to keep, in `#[Rule]` declaration order.",
+                        "default": null,
+                        "variadic": false
+                    }
+                ],
+                "returnType": "Rasuvaeff\\PropertyTesting\\Internal\\RuleSequenceArbitrary",
+                "summary": "A copy of this generator that chooses only among the variants at\n$indices.",
+                "description": "",
+                "throws": [
+                    {
+                        "type": "\\InvalidArgumentException",
+                        "description": "When an index falls outside the rules."
+                    }
+                ],
+                "throwsInBody": false,
+                "inheritedFrom": "Rasuvaeff\\PropertyTesting\\Swarmable",
+                "see": [],
+                "deprecated": null,
+                "attributes": [
+                    "Override"
+                ],
+                "startLine": 74
+            }
+        ],
+        "constants": [],
+        "enumCases": [],
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Internal/RuleSequenceArbitrary.php#L32",
+        "implementedBy": []
+    },
+    {
+        "root": "core",
+        "rootVersion": "working tree",
+        "rootReference": null,
         "class": "Rasuvaeff\\PropertyTesting\\Internal\\SearchDocument",
         "kind": "class",
         "isApi": false,
@@ -9643,8 +9771,81 @@
     },
     {
         "root": "phpunit",
-        "rootVersion": "v1.1.0",
-        "rootReference": "6231af056e9e5e7c6f2e43fb5ed5906a9b103d18",
+        "rootVersion": "v1.2.3",
+        "rootReference": "d17bb94f5137c940ecaebc830311b63a84cac614",
+        "class": "Rasuvaeff\\PropertyTesting\\PhpUnit\\EnvironmentCorpus",
+        "kind": "class",
+        "isApi": false,
+        "isAbstract": false,
+        "isThrowable": false,
+        "summary": "The regression corpus the environment names: `PROPERTY_DB` (parsed by\ncore's Environment) plus the Redis `AUTH` password from\n`PROPERTY_DB_PASSWORD`, which core leaves to the adapter so that it stays\nout of the DSN — and out of every diagnostic that quotes the DSN.",
+        "description": "",
+        "deprecated": null,
+        "see": [],
+        "extensionTags": {
+            "internal": [
+                ""
+            ]
+        },
+        "extends": null,
+        "implements": [],
+        "attributes": [],
+        "constructorParams": [],
+        "publicProperties": [],
+        "publicMethods": [
+            {
+                "name": "of",
+                "static": true,
+                "params": [
+                    {
+                        "name": "environment",
+                        "type": "Rasuvaeff\\PropertyTesting\\Runner\\Environment",
+                        "description": "",
+                        "default": null,
+                        "variadic": false
+                    }
+                ],
+                "returnType": "?Rasuvaeff\\PropertyTesting\\Runner\\Corpus",
+                "summary": "",
+                "description": "",
+                "throws": [
+                    {
+                        "type": "\\InvalidArgumentException",
+                        "description": "For a `PROPERTY_DB` core cannot resolve."
+                    }
+                ],
+                "throwsInBody": false,
+                "inheritedFrom": null,
+                "see": [],
+                "deprecated": null,
+                "attributes": [],
+                "startLine": 26
+            },
+            {
+                "name": "password",
+                "static": true,
+                "params": [],
+                "returnType": "?string",
+                "summary": "The password, or null when the variable is unset or empty: an\nexported-but-empty variable is not a password.",
+                "description": "",
+                "throws": [],
+                "throwsInBody": false,
+                "inheritedFrom": null,
+                "see": [],
+                "deprecated": null,
+                "attributes": [],
+                "startLine": 39
+            }
+        ],
+        "constants": [],
+        "enumCases": [],
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-phpunit/blob/d17bb94f5137c940ecaebc830311b63a84cac614/src/PhpUnit/EnvironmentCorpus.php#L19",
+        "implementedBy": []
+    },
+    {
+        "root": "phpunit",
+        "rootVersion": "v1.2.3",
+        "rootReference": "d17bb94f5137c940ecaebc830311b63a84cac614",
         "class": "Rasuvaeff\\PropertyTesting\\PhpUnit\\PhpUnitTrialExecutor",
         "kind": "class",
         "isApi": false,
@@ -9729,13 +9930,13 @@
         ],
         "constants": [],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-phpunit/blob/6231af056e9e5e7c6f2e43fb5ed5906a9b103d18/src/PhpUnit/PhpUnitTrialExecutor.php#L31",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-phpunit/blob/d17bb94f5137c940ecaebc830311b63a84cac614/src/PhpUnit/PhpUnitTrialExecutor.php#L31",
         "implementedBy": []
     },
     {
         "root": "phpunit",
-        "rootVersion": "v1.1.0",
-        "rootReference": "6231af056e9e5e7c6f2e43fb5ed5906a9b103d18",
+        "rootVersion": "v1.2.3",
+        "rootReference": "d17bb94f5137c940ecaebc830311b63a84cac614",
         "class": "Rasuvaeff\\PropertyTesting\\PhpUnit\\PropertyCheck",
         "kind": "class",
         "isApi": true,
@@ -9811,7 +10012,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 125
+                "startLine": 112
             },
             {
                 "name": "id",
@@ -9834,7 +10035,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 146
+                "startLine": 133
             },
             {
                 "name": "throws",
@@ -9857,7 +10058,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 173
+                "startLine": 160
             },
             {
                 "name": "runs",
@@ -9880,7 +10081,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 199
+                "startLine": 186
             },
             {
                 "name": "seed",
@@ -9903,7 +10104,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 211
+                "startLine": 198
             },
             {
                 "name": "maxShrinks",
@@ -9926,7 +10127,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 221
+                "startLine": 208
             },
             {
                 "name": "maxDiscards",
@@ -9949,7 +10150,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 232
+                "startLine": 219
             },
             {
                 "name": "timeoutMs",
@@ -9972,7 +10173,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 243
+                "startLine": 230
             },
             {
                 "name": "budgetMs",
@@ -9995,7 +10196,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 254
+                "startLine": 241
             },
             {
                 "name": "shrink",
@@ -10018,7 +10219,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 267
+                "startLine": 254
             },
             {
                 "name": "shrinkBudgetMs",
@@ -10041,7 +10242,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 281
+                "startLine": 268
             },
             {
                 "name": "phases",
@@ -10064,7 +10265,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 296
+                "startLine": 283
             },
             {
                 "name": "derandomize",
@@ -10087,7 +10288,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 308
+                "startLine": 295
             },
             {
                 "name": "edgeCases",
@@ -10110,7 +10311,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 324
+                "startLine": 311
             },
             {
                 "name": "exhaustive",
@@ -10133,7 +10334,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 338
+                "startLine": 325
             },
             {
                 "name": "exhaustiveBudget",
@@ -10156,7 +10357,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 348
+                "startLine": 335
             },
             {
                 "name": "flakyReplays",
@@ -10179,7 +10380,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 361
+                "startLine": 348
             },
             {
                 "name": "searchRuns",
@@ -10202,7 +10403,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 375
+                "startLine": 362
             },
             {
                 "name": "path",
@@ -10225,7 +10426,30 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 390
+                "startLine": 377
+            },
+            {
+                "name": "failOn",
+                "static": false,
+                "params": [
+                    {
+                        "name": "levels",
+                        "type": "int",
+                        "description": "",
+                        "default": null,
+                        "variadic": false
+                    }
+                ],
+                "returnType": "Rasuvaeff\\PropertyTesting\\PhpUnit\\PropertyCheck",
+                "summary": "PHP diagnostics of these levels (`E_WARNING`, `E_DEPRECATED`, … as a\nbitmask) raised while the body runs fail the run with an\n`\\ErrorException` at the place they were raised — a counterexample that\nshrinks like any other, instead of a line PHPUnit collects for a green\nsuite. 0 (the default) changes nothing. A diagnostic silenced with `@`\nstays silent; one this does not claim goes on to PHPUnit's own handler.",
+                "description": "The same knob as the Testo adapter's `#[Property(failOn: …)]`.",
+                "throws": [],
+                "throwsInBody": false,
+                "inheritedFrom": null,
+                "see": [],
+                "deprecated": null,
+                "attributes": [],
+                "startLine": 393
             },
             {
                 "name": "auto",
@@ -10248,7 +10472,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 411
+                "startLine": 415
             },
             {
                 "name": "examples",
@@ -10271,7 +10495,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 424
+                "startLine": 428
             },
             {
                 "name": "listeners",
@@ -10294,7 +10518,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 434
+                "startLine": 438
             },
             {
                 "name": "output",
@@ -10324,7 +10548,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 450
+                "startLine": 454
             },
             {
                 "name": "clock",
@@ -10347,7 +10571,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 466
+                "startLine": 470
             },
             {
                 "name": "check",
@@ -10370,18 +10594,18 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 478
+                "startLine": 482
             }
         ],
         "constants": [],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-phpunit/blob/6231af056e9e5e7c6f2e43fb5ed5906a9b103d18/src/PhpUnit/PropertyCheck.php#L50",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-phpunit/blob/d17bb94f5137c940ecaebc830311b63a84cac614/src/PhpUnit/PropertyCheck.php#L42",
         "implementedBy": []
     },
     {
         "root": "phpunit",
-        "rootVersion": "v1.1.0",
-        "rootReference": "6231af056e9e5e7c6f2e43fb5ed5906a9b103d18",
+        "rootVersion": "v1.2.3",
+        "rootReference": "d17bb94f5137c940ecaebc830311b63a84cac614",
         "class": "Rasuvaeff\\PropertyTesting\\PhpUnit\\PropertyTesting",
         "kind": "trait",
         "isApi": true,
@@ -10400,20 +10624,20 @@
         "publicMethods": [],
         "constants": [],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-phpunit/blob/6231af056e9e5e7c6f2e43fb5ed5906a9b103d18/src/PhpUnit/PropertyTesting.php#L25",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-phpunit/blob/d17bb94f5137c940ecaebc830311b63a84cac614/src/PhpUnit/PropertyTesting.php#L25",
         "implementedBy": []
     },
     {
         "root": "phpunit",
-        "rootVersion": "v1.1.0",
-        "rootReference": "6231af056e9e5e7c6f2e43fb5ed5906a9b103d18",
+        "rootVersion": "v1.2.3",
+        "rootReference": "d17bb94f5137c940ecaebc830311b63a84cac614",
         "class": "Rasuvaeff\\PropertyTesting\\PhpUnit\\VerboseListener",
         "kind": "class",
         "isApi": false,
         "isAbstract": false,
         "isThrowable": false,
-        "summary": "The `PROPERTY_VERBOSE` trace as a listener: one line per attempt's\narguments, one per attempt's in-body draws, one per accepted shrink step —\nthe same line formats the Testo adapter prints.",
-        "description": "Exception-hardened by policy: a listener exception normally aborts the run\nas an infrastructure failure, but a bug in this built-in trace must not fail\nevery verbose consumer, so it swallows its own errors instead.",
+        "summary": "The `PROPERTY_VERBOSE` trace on a stream: core's TraceListener words\nthe lines (one per attempt's arguments, one per attempt's in-body draws, one\nper target improvement, one per accepted shrink step) — the same lines the\nTesto adapter prints; this adapter only chooses where they go.",
+        "description": "Exception-hardened by policy, as the core listener is: a bug in the\nbuilt-in trace must not fail every verbose consumer.",
         "deprecated": null,
         "see": [],
         "extensionTags": {
@@ -10432,7 +10656,7 @@
                 "type": "resource",
                 "description": "",
                 "default": "STDOUT",
-                "promoted": true,
+                "promoted": false,
                 "promotedVisibility": "private",
                 "readonly": false
             }
@@ -10462,18 +10686,18 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 38
+                "startLine": 37
             }
         ],
         "constants": [],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-phpunit/blob/6231af056e9e5e7c6f2e43fb5ed5906a9b103d18/src/PhpUnit/VerboseListener.php#L28",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-phpunit/blob/d17bb94f5137c940ecaebc830311b63a84cac614/src/PhpUnit/VerboseListener.php#L22",
         "implementedBy": []
     },
     {
         "root": "testo",
-        "rootVersion": "v1.2.1",
-        "rootReference": "8cb3fc903a037355e9c2ec144ffbf9ab483a1186",
+        "rootVersion": "v1.4.1",
+        "rootReference": "4bd5069866e9fb205d2131fdb8d6807b7a0916b3",
         "class": "Rasuvaeff\\PropertyTesting\\Property",
         "kind": "class",
         "isApi": true,
@@ -10700,7 +10924,7 @@
         "publicMethods": [],
         "constants": [],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-testo/blob/8cb3fc903a037355e9c2ec144ffbf9ab483a1186/src/Property.php#L35",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-testo/blob/4bd5069866e9fb205d2131fdb8d6807b7a0916b3/src/Property.php#L35",
         "implementedBy": []
     },
     {
@@ -16743,7 +16967,8 @@
             "Rasuvaeff\\PropertyTesting\\Arbitrary\\CommandSequenceArbitrary",
             "Rasuvaeff\\PropertyTesting\\Arbitrary\\FrequencyArbitrary",
             "Rasuvaeff\\PropertyTesting\\Arbitrary\\OneOfArbitrary",
-            "Rasuvaeff\\PropertyTesting\\Internal\\LeafFallbackArbitrary"
+            "Rasuvaeff\\PropertyTesting\\Internal\\LeafFallbackArbitrary",
+            "Rasuvaeff\\PropertyTesting\\Internal\\RuleSequenceArbitrary"
         ]
     },
     {
@@ -16894,8 +17119,81 @@
     },
     {
         "root": "testo",
-        "rootVersion": "v1.2.1",
-        "rootReference": "8cb3fc903a037355e9c2ec144ffbf9ab483a1186",
+        "rootVersion": "v1.4.1",
+        "rootReference": "4bd5069866e9fb205d2131fdb8d6807b7a0916b3",
+        "class": "Rasuvaeff\\PropertyTesting\\Testo\\EnvironmentCorpus",
+        "kind": "class",
+        "isApi": false,
+        "isAbstract": false,
+        "isThrowable": false,
+        "summary": "The regression corpus the environment names: `PROPERTY_DB` (parsed by\ncore's Environment) plus the Redis `AUTH` password from\n`PROPERTY_DB_PASSWORD`, which core leaves to the adapter so that it stays\nout of the DSN — and out of every diagnostic that quotes the DSN.",
+        "description": "",
+        "deprecated": null,
+        "see": [],
+        "extensionTags": {
+            "internal": [
+                ""
+            ]
+        },
+        "extends": null,
+        "implements": [],
+        "attributes": [],
+        "constructorParams": [],
+        "publicProperties": [],
+        "publicMethods": [
+            {
+                "name": "of",
+                "static": true,
+                "params": [
+                    {
+                        "name": "environment",
+                        "type": "Rasuvaeff\\PropertyTesting\\Runner\\Environment",
+                        "description": "",
+                        "default": null,
+                        "variadic": false
+                    }
+                ],
+                "returnType": "?Rasuvaeff\\PropertyTesting\\Runner\\Corpus",
+                "summary": "",
+                "description": "",
+                "throws": [
+                    {
+                        "type": "\\InvalidArgumentException",
+                        "description": "For a `PROPERTY_DB` core cannot resolve."
+                    }
+                ],
+                "throwsInBody": false,
+                "inheritedFrom": null,
+                "see": [],
+                "deprecated": null,
+                "attributes": [],
+                "startLine": 26
+            },
+            {
+                "name": "password",
+                "static": true,
+                "params": [],
+                "returnType": "?string",
+                "summary": "The password, or null when the variable is unset or empty: an\nexported-but-empty variable is not a password.",
+                "description": "",
+                "throws": [],
+                "throwsInBody": false,
+                "inheritedFrom": null,
+                "see": [],
+                "deprecated": null,
+                "attributes": [],
+                "startLine": 39
+            }
+        ],
+        "constants": [],
+        "enumCases": [],
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-testo/blob/4bd5069866e9fb205d2131fdb8d6807b7a0916b3/src/Testo/EnvironmentCorpus.php#L19",
+        "implementedBy": []
+    },
+    {
+        "root": "testo",
+        "rootVersion": "v1.4.1",
+        "rootReference": "4bd5069866e9fb205d2131fdb8d6807b7a0916b3",
         "class": "Rasuvaeff\\PropertyTesting\\Testo\\PropertyInterceptor",
         "kind": "class",
         "isApi": true,
@@ -16975,18 +17273,18 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 96
+                "startLine": 82
             }
         ],
         "constants": [],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-testo/blob/8cb3fc903a037355e9c2ec144ffbf9ab483a1186/src/Testo/PropertyInterceptor.php#L66",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-testo/blob/4bd5069866e9fb205d2131fdb8d6807b7a0916b3/src/Testo/PropertyInterceptor.php#L57",
         "implementedBy": []
     },
     {
         "root": "testo",
-        "rootVersion": "v1.2.1",
-        "rootReference": "8cb3fc903a037355e9c2ec144ffbf9ab483a1186",
+        "rootVersion": "v1.4.1",
+        "rootReference": "4bd5069866e9fb205d2131fdb8d6807b7a0916b3",
         "class": "Rasuvaeff\\PropertyTesting\\Testo\\TestoTrialExecutor",
         "kind": "class",
         "isApi": false,
@@ -17062,14 +17360,14 @@
                 "summary": "",
                 "description": "",
                 "throws": [],
-                "throwsInBody": true,
+                "throwsInBody": false,
                 "inheritedFrom": "Rasuvaeff\\PropertyTesting\\Runner\\TrialExecutor",
                 "see": [],
                 "deprecated": null,
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 72
+                "startLine": 73
             },
             {
                 "name": "everyRunSkipped",
@@ -17084,7 +17382,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 229
+                "startLine": 202
             },
             {
                 "name": "firstSkip",
@@ -17099,7 +17397,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 237
+                "startLine": 210
             },
             {
                 "name": "attributes",
@@ -17114,25 +17412,25 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 265
+                "startLine": 238
             }
         ],
         "constants": [],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-testo/blob/8cb3fc903a037355e9c2ec144ffbf9ab483a1186/src/Testo/TestoTrialExecutor.php#L46",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-testo/blob/4bd5069866e9fb205d2131fdb8d6807b7a0916b3/src/Testo/TestoTrialExecutor.php#L47",
         "implementedBy": []
     },
     {
         "root": "testo",
-        "rootVersion": "v1.2.1",
-        "rootReference": "8cb3fc903a037355e9c2ec144ffbf9ab483a1186",
+        "rootVersion": "v1.4.1",
+        "rootReference": "4bd5069866e9fb205d2131fdb8d6807b7a0916b3",
         "class": "Rasuvaeff\\PropertyTesting\\Testo\\VerboseListener",
         "kind": "class",
         "isApi": false,
         "isAbstract": false,
         "isThrowable": false,
-        "summary": "The `PROPERTY_VERBOSE` trace as a listener: one line per attempt's\narguments, one per attempt's in-body draws, one per accepted shrink step.",
-        "description": "Line formats are the package's characterised output — change them only with\nthe golden tests, in the same commit.\n\nException-hardened by policy: a listener exception normally aborts the run\nas an infrastructure failure, but a bug in this built-in trace must not fail\nevery verbose consumer, so it swallows its own errors instead.",
+        "summary": "The `PROPERTY_VERBOSE` trace on Testo's messenger: core's\nTraceListener words the lines (one per attempt's arguments, one per\nattempt's in-body draws, one per target improvement, one per accepted\nshrink step), this adapter only chooses the channel. Line formats are the\npackage's characterised output — pinned by the golden tests.",
+        "description": "Exception-hardened by policy, as the core listener is: a bug in the\nbuilt-in trace or in the messenger must not fail every verbose consumer.",
         "deprecated": null,
         "see": [],
         "extensionTags": {
@@ -17151,9 +17449,9 @@
                 "type": "Testo\\Common\\Messenger",
                 "description": "",
                 "default": null,
-                "promoted": true,
+                "promoted": false,
                 "promotedVisibility": "private",
-                "readonly": true
+                "readonly": false
             }
         ],
         "publicProperties": [],
@@ -17181,12 +17479,12 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 38
+                "startLine": 40
             }
         ],
         "constants": [],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-testo/blob/8cb3fc903a037355e9c2ec144ffbf9ab483a1186/src/Testo/VerboseListener.php#L31",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-testo/blob/4bd5069866e9fb205d2131fdb8d6807b7a0916b3/src/Testo/VerboseListener.php#L25",
         "implementedBy": []
     },
     {

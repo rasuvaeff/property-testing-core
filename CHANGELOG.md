@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.0 — 2026-12-03
 
 - `Gen::rules()` is swarmable: `Gen::swarm(Gen::rules(Machine::class))` restricts each sequence to a random, non-empty subset of the `#[Rule]` methods, one variant per rule in declaration order; shrinking stays inside the subset, as for `swarm(commands(...))`. The unswarmed stream is unchanged for every seed (#210).
 - Docs: the Russian README's generator table had the `Gen::rules` and `Gen::swarm` rows on one line.

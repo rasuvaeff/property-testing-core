@@ -171,7 +171,7 @@ final class SwarmArbitraryTest
         } catch (\InvalidArgumentException $e) {
             Assert::same(
                 $e->getMessage(),
-                'Swarm requires a choice generator (oneOf, elements, frequency, commands), got '
+                'Swarm requires a choice generator (oneOf, elements, frequency, commands, rules), got '
                 . IntArbitrary::class,
             );
         }

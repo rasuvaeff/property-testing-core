@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `Gen::rules()` is swarmable: `Gen::swarm(Gen::rules(Machine::class))` restricts each sequence to a random, non-empty subset of the `#[Rule]` methods, one variant per rule in declaration order; shrinking stays inside the subset, as for `swarm(commands(...))`. The unswarmed stream is unchanged for every seed (#210).
+- Docs: the Russian README's generator table had the `Gen::rules` and `Gen::swarm` rows on one line.
+
 ## 1.6.1 — 2026-11-27
 
 - Docs: the agent skill lists all 21 `#[Property]` parameters (it said fifteen and omitted `throws`, `exhaustive`, `exhaustiveBudget`, `flakyReplays`, `searchRuns`, `failOn`) and links the cookbook on the docs site, since `docs/` is not shipped in `vendor/`.

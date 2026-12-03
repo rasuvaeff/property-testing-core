@@ -110,7 +110,11 @@ final readonly class RuleMachine
             }
         }
 
+        // One generator per rule and at least one variant per rule: both are as
+        // non-empty as $rules, which older Psalm loses across the loop.
+        /** @var non-empty-list<ArbitraryInterface<RuleStep>> $generators */
         $this->stepGenerators = $generators;
+        /** @var non-empty-list<ArbitraryInterface<RuleStep>> $variants */
         $this->swarmVariants = $variants;
     }
 

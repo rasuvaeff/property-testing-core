@@ -24,6 +24,7 @@ use Rasuvaeff\PropertyTesting\Swarmable;
  * ```php
  * Gen::swarm(Gen::oneOf('push', 'pop', 'flush'));   // one case sees, say, only 'pop' and 'flush'
  * Gen::swarm(Gen::commands($model, $commands));   // one sequence uses a subset of the commands
+ * Gen::swarm(Gen::rules(QueueMachine::class));      // one sequence uses a subset of the #[Rule] methods
  * ```
  *
  * Shrinking stays inside the subset the case was generated from: the tree
@@ -58,13 +59,13 @@ final readonly class SwarmArbitrary implements ArbitraryInterface
 
     /**
      * @param ArbitraryInterface<TValue> $source A choice generator — `Gen::oneOf()`, `Gen::elements()`,
-     *        `Gen::frequency()`, `Gen::commands()`, or any {@see Swarmable} of your own.
+     *        `Gen::frequency()`, `Gen::commands()`, `Gen::rules()`, or any {@see Swarmable} of your own.
      */
     public function __construct(ArbitraryInterface $source)
     {
         if (!$source instanceof Swarmable) {
             throw new \InvalidArgumentException(sprintf(
-                'Swarm requires a choice generator (oneOf, elements, frequency, commands), got %s',
+                'Swarm requires a choice generator (oneOf, elements, frequency, commands, rules), got %s',
                 get_debug_type($source),
             ));
         }

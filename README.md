@@ -326,7 +326,7 @@ through their source domain.
 | `Gen::regex($pattern)` / `Gen::stringMatching($pattern)` | strings matching a regex subset (compiled to combinators), written **without delimiters** — `Gen::regex('[a-z]{3,6}')`, not `'/[a-z]{3,6}/'`; `.` and a negated class draw from printable ASCII (`0x20`..`0x7E`, never a newline); POSIX classes inside a class (`[[:alpha:]_]`, `[[:^digit:]]`) are the ASCII characters PCRE matches for them, an unknown name throws | shorter/simpler matches (via the compiled trees) |
 | `Gen::commands($initialModel, $commandGenerators, $minLength, $maxLength)` | `CommandSequenceArbitrary`, valid command sequences for stateful testing | drops command blocks, then simplifies each command |
 | `Gen::rules($machine, $minLength, $maxLength)` | `RuleSequence` over a rule-based machine class (`#[Rule]`/`#[Precondition]`/`#[Invariant]` methods) — see [Rule-based machines](#rule-based-machines-genrules) | like `commands`: drops steps, then simplifies each step's arguments |
-| `Gen::swarm($arbitrary)` | `SwarmArbitrary`, swarm testing: each case may use only a non-empty subset of the wrapped choice generator's variants (`oneOf`, `elements`, `frequency`, `commands`) | inside the subset the case came from — never widening back to the full alphabet |
+| `Gen::swarm($arbitrary)` | `SwarmArbitrary`, swarm testing: each case may use only a non-empty subset of the wrapped choice generator's variants (`oneOf`, `elements`, `frequency`, `commands`, `rules`) | inside the subset the case came from — never widening back to the full alphabet |
 | `Gen::forClass($class, $overrides)` | `ClassArbitrary`, instances built from what the constructor declares (an enum, `DateTimeImmutable`, `Random\Engine` and `Random\Randomizer` without overrides are `enum()`, `datetime()`, `randomEngine()`, `randomizer()`, as they are for a parameter) — a [`#[Generate]`](#generators-on-the-parameter-generate) attribute on the parameter, then the docblock psalm type when there is one (`int<0, 100>`, `float<0.0, 1.0>`, `array-key`, `scalar`, `non-empty-string`, `numeric-string`, `lowercase-string`, `non-falsy-string`, `list<LineItem>`, `array{id: int, name?: string}`, `Status\|null`, `'a'\|'b'`; class names resolve through the file's namespace and `use` imports), the native type otherwise. Three spellings are read: `@psalm-param`/`@phpstan-param` win over `@param`, and a `@var` (`@psalm-var`) on the promoted property itself is read when the constructor docblock says nothing about it. A native `float` means `floatBetween(-1e6, 1e6)`. Anything unreadable — a bare `array`, `mixed`, a native union, a docblock type outside the subset, an unknown class name (named in the message) — throws instead of guessing, an override naming no parameter too. A union of enum case literals (`@param Status::A\|Status::B`) is not in the subset: it falls back to the native enum type and draws every case, so narrow it with an override (`'status' => Gen::elements([Status::A, Status::B])`) | through the generated arguments, rebuilding the instance |
 | `Gen::forParameters($function, $overrides, derive: true)` | not an arbitrary but a map: `array<string, ArbitraryInterface>` for the parameters of a `ReflectionFunctionAbstract` (method or closure), by name in signature order — the `forClass` rules applied to any signature; overrides may be partial, the rest is derived; anything unreadable throws naming the function and the parameter. `derive: false` reads only overrides and `#[Generate]` and refuses a parameter with neither | each entry shrinks through its own generator |
 
@@ -411,10 +411,12 @@ subset of its variants for each generated case — Groce et al., *Swarm Testing*
 ```php
 Gen::swarm(Gen::oneOf('push', 'pop', 'flush'));   // one case sees, say, only 'pop' and 'flush'
 Gen::swarm(Gen::commands($model, $commands));   // one sequence uses a subset of the commands
+Gen::swarm(Gen::rules(QueueMachine::class));    // one sequence uses a subset of the #[Rule] methods
 ```
 
 It accepts the choice generators — `Gen::oneOf()`, `Gen::elements()`,
-`Gen::frequency()`, `Gen::commands()` — and any `Swarmable` of your own;
+`Gen::frequency()`, `Gen::commands()`, `Gen::rules()` — and any `Swarmable` of
+your own;
 anything else throws. Surviving `frequency` branches keep their weights, so a
 branch that was twice as likely as its neighbour still is.
 
@@ -429,7 +431,12 @@ finding reproducible at all. Two consequences worth knowing:
 - the counterexample reports the value, not the subset it was drawn from. Seed
   replay reproduces both.
 
-A swarm over `Gen::commands()` with a non-zero `$minLength` can leave a case
+For `Gen::rules()` a variant is a `#[Rule]` method, in declaration order: a rule
+with parameters is kept or dropped whole. Preconditions are checked when the
+sequence runs, not when it is drawn, so a subset of guarded rules alone yields
+steps that the run then skips.
+
+A swarm over `Gen::commands()` or `Gen::rules()` with a non-zero `$minLength` can leave a case
 with no applicable command; that throws `GenerationExhaustedException`, exactly as an
 unrestricted generator starved by its model does.
 

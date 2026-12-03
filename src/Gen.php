@@ -40,10 +40,7 @@ use Rasuvaeff\PropertyTesting\Internal\NaughtyStrings;
 use Rasuvaeff\PropertyTesting\Internal\ParameterGenerators;
 use Rasuvaeff\PropertyTesting\Internal\RegexCompiler;
 use Rasuvaeff\PropertyTesting\Internal\RuleMachine;
-use Rasuvaeff\PropertyTesting\StateMachine\Command;
-use Rasuvaeff\PropertyTesting\StateMachine\CommandSequence;
-use Rasuvaeff\PropertyTesting\StateMachine\RuleSequence;
-use Rasuvaeff\PropertyTesting\StateMachine\RuleStep;
+use Rasuvaeff\PropertyTesting\Internal\RuleSequenceArbitrary;
 
 /**
  * Facade with static factories for the built-in {@see ArbitraryInterface}s.
@@ -507,6 +504,7 @@ final class Gen
      * ```php
      * Gen::swarm(Gen::oneOf('push', 'pop', 'flush'));   // one case sees, say, only 'pop' and 'flush'
      * Gen::swarm(Gen::commands($model, $commands));   // one sequence uses a subset of the commands
+     * Gen::swarm(Gen::rules(QueueMachine::class));      // one sequence uses a subset of the #[Rule] methods
      * ```
      *
      * Uniform draws from the full alphabet make every case look alike, and the
@@ -518,7 +516,7 @@ final class Gen
      * @template TValue
      *
      * @param ArbitraryInterface<TValue> $arbitrary A choice generator: {@see oneOf()}, {@see elements()},
-     *        {@see frequency()}, {@see commands()}, or any {@see \Rasuvaeff\PropertyTesting\Swarmable}.
+     *        {@see frequency()}, {@see commands()}, {@see rules()}, or any {@see \Rasuvaeff\PropertyTesting\Swarmable}.
      *
      * @return ArbitraryInterface<TValue>
      */
@@ -1374,6 +1372,12 @@ final class Gen
      * stays the primitive for a machine whose model is a separate value;
      * this is the shape for the common case where the model is a few fields.
      *
+     * The result is swarmable: `Gen::swarm(Gen::rules(Machine::class))`
+     * restricts each sequence to a random, non-empty subset of the rules, one
+     * variant per `#[Rule]` method in declaration order — a rule with
+     * parameters is kept or dropped whole. A non-zero $minLength can starve a
+     * subset into {@see GenerationExhaustedException}, as with {@see commands()}.
+     *
      * @param class-string $machine The machine class: its `#[Rule]` methods are the steps.
      * @param int $minLength The fewest steps a sequence has.
      * @param int $maxLength The most steps a sequence has.
@@ -1384,12 +1388,9 @@ final class Gen
     {
         $definition = new RuleMachine($machine);
 
-        return self::map(
+        return new RuleSequenceArbitrary(
             new CommandSequenceArbitrary(null, $definition->stepGenerators, $minLength, $maxLength),
-            static fn(CommandSequence $sequence): RuleSequence => new RuleSequence(
-                array_values(array_filter($sequence->commands, static fn(Command $command): bool => $command instanceof RuleStep)),
-                $definition->invariants,
-            ),
+            $definition->invariants,
         );
     }
 

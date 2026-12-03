@@ -326,7 +326,8 @@ harness может написать `catch (PropertyTestingException $e)` для
 | `Gen::jsonString($maxDepth)` | `json_encode`-текст `Gen::json()` | через дерево значения |
 | `Gen::regex($pattern)` / `Gen::stringMatching($pattern)` | строки, соответствующие подмножеству regex (компилируется в комбинаторы), паттерн — **без разделителей**: `Gen::regex('[a-z]{3,6}')`, а не `'/[a-z]{3,6}/'`; `.` и отрицающий класс берут символы из printable ASCII (`0x20`..`0x7E`, без перевода строки); POSIX-классы внутри класса (`[[:alpha:]_]`, `[[:^digit:]]`) — те ASCII-символы, которые им сопоставляет PCRE, неизвестное имя бросает исключение | более короткие/простые совпадения (через скомпилированные деревья) |
 | `Gen::commands($initialModel, $commandGenerators, $minLength, $maxLength)` | `CommandSequenceArbitrary`, валидные последовательности команд для stateful-тестирования | сбрасывает блоки команд, затем упрощает каждую |
-| `Gen::rules($machine, $minLength, $maxLength)` | `RuleSequence` над классом rule-машины (методы `#[Rule]`/`#[Precondition]`/`#[Invariant]`) — см. [Rule-машины](#rule-машины-genrules) | как `commands`: сбрасывает шаги, затем упрощает аргументы каждого || `Gen::swarm($arbitrary)` | `SwarmArbitrary`, swarm-тестирование: каждый случай видит лишь непустое подмножество вариантов обёрнутого генератора выбора (`oneOf`, `elements`, `frequency`, `commands`) | внутри подмножества, из которого случай получился, — обратно до полного алфавита не расширяется |
+| `Gen::rules($machine, $minLength, $maxLength)` | `RuleSequence` над классом rule-машины (методы `#[Rule]`/`#[Precondition]`/`#[Invariant]`) — см. [Rule-машины](#rule-машины-genrules) | как `commands`: сбрасывает шаги, затем упрощает аргументы каждого |
+| `Gen::swarm($arbitrary)` | `SwarmArbitrary`, swarm-тестирование: каждый случай видит лишь непустое подмножество вариантов обёрнутого генератора выбора (`oneOf`, `elements`, `frequency`, `commands`, `rules`) | внутри подмножества, из которого случай получился, — обратно до полного алфавита не расширяется |
 | `Gen::forClass($class, $overrides)` | `ClassArbitrary`, экземпляры по тому, что объявляет конструктор (enum, `DateTimeImmutable`, `Random\Engine` и `Random\Randomizer` без overrides — это `enum()`, `datetime()`, `randomEngine()`, `randomizer()`, как и для параметра): атрибут [`#[Generate]`](#генераторы-на-параметре-generate) на параметре, затем psalm-тип из докблока, если он есть (`int<0, 100>`, `float<0.0, 1.0>`, `array-key`, `scalar`, `non-empty-string`, `numeric-string`, `lowercase-string`, `non-falsy-string`, `list<LineItem>`, `array{id: int, name?: string}`, `Status\|null`, `'a'\|'b'`; имена классов резолвятся через namespace и `use`-импорты файла), иначе нативный. Читаются три написания: `@psalm-param`/`@phpstan-param` берут верх над `@param`, а `@var` (`@psalm-var`) на самом promoted-свойстве читается, когда докблок конструктора о нём молчит. Нативный `float` означает `floatBetween(-1e6, 1e6)`. Всё, что прочитать нельзя — голый `array`, `mixed`, нативный union, докблок-тип вне подмножества, неизвестное имя класса (называется в сообщении), — исключение, а не догадка, как и override с именем несуществующего параметра. Объединение литералов enum (`@param Status::A\|Status::B`) в подмножество не входит: срабатывает нативный тип enum, и генерируются все случаи — сузьте override'ом (`'status' => Gen::elements([Status::A, Status::B])`) | через сгенерированные аргументы, пересобирая экземпляр |
 | `Gen::forParameters($function, $overrides, derive: true)` | не arbitrary, а карта: `array<string, ArbitraryInterface>` для параметров `ReflectionFunctionAbstract` (метода или кложуры), по именам в порядке сигнатуры — правила `forClass`, применённые к любой сигнатуре; overrides могут быть частичными, остальное достраивается; всё нечитаемое — исключение с именем функции и параметра. `derive: false` читает только overrides и `#[Generate]` и отказывает параметру без того и другого | каждая запись shrink'ается через свой генератор |
 
@@ -409,10 +410,11 @@ Shrinking это не затрагивает. Когда края — это р�
 ```php
 Gen::swarm(Gen::oneOf('push', 'pop', 'flush'));   // в одном случае доступны, скажем, только 'pop' и 'flush'
 Gen::swarm(Gen::commands($model, $commands));   // одна последовательность использует подмножество команд
+Gen::swarm(Gen::rules(QueueMachine::class));    // одна последовательность использует подмножество методов #[Rule]
 ```
 
 Принимает генераторы выбора — `Gen::oneOf()`, `Gen::elements()`,
-`Gen::frequency()`, `Gen::commands()` — и любой ваш `Swarmable`; всё остальное
+`Gen::frequency()`, `Gen::commands()`, `Gen::rules()` — и любой ваш `Swarmable`; всё остальное
 отвергается исключением. Выжившие ветви `frequency` сохраняют свои веса: ветвь,
 которая была вдвое вероятнее соседней, такой и остаётся.
 
@@ -429,7 +431,12 @@ Shrinking не выходит за подмножество, из которог
 - контрпример сообщает значение, а не подмножество, из которого оно взято.
   Воспроизведение по seed восстанавливает и то и другое.
 
-Swarm над `Gen::commands()` с ненулевым `$minLength` может оставить случай без
+Для `Gen::rules()` вариант — это метод `#[Rule]`, в порядке объявления: правило
+с параметрами входит в подмножество или выпадает целиком. Предусловия
+проверяются при прогоне последовательности, а не при генерации, поэтому
+подмножество из одних охраняемых правил даёт шаги, которые прогон пропустит.
+
+Swarm над `Gen::commands()` или `Gen::rules()` с ненулевым `$minLength` может оставить случай без
 применимых команд; это бросает `GenerationExhaustedException` — ровно так же, как
 неограниченный генератор, которого «заморила» модель.
 

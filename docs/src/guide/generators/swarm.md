@@ -19,6 +19,7 @@ the alphabet.
 ```php
 Gen::swarm(Gen::oneOf('push', 'pop', 'flush'));   // one case sees, say, only 'pop' and 'flush'
 Gen::swarm(Gen::commands($model, $commands));   // one sequence uses a subset of the commands
+Gen::swarm(Gen::rules(QueueMachine::class));    // one sequence uses a subset of the #[Rule] methods
 ```
 
 The difference is not subtle. From
@@ -34,7 +35,7 @@ over 200 generated cases of 8 commands each:
 ## What it accepts
 
 Any *choice* generator: `Gen::oneOf()`, `Gen::elements()`, `Gen::frequency()`,
-`Gen::commands()`, and any [`Swarmable`](/api/classes/Swarmable) of your own.
+`Gen::commands()`, `Gen::rules()`, and any [`Swarmable`](/api/classes/Swarmable) of your own.
 Anything else throws — a swarm has no variants to remove from `Gen::int()`.
 
 The subset is never empty, and surviving `frequency` branches keep their
@@ -90,3 +91,12 @@ fail generation where the unrestricted generator would not. That is the
 existing contract, not a swarm-specific surprise: a sequence shorter than its
 declared minimum has never been a valid result. Keep `minLength` at zero when
 swarming, or size it against the smallest subset that can still reach it.
+
+## Swarming a rule-based machine
+
+`Gen::swarm(Gen::rules(Machine::class))` treats each `#[Rule]` method as one
+variant, in declaration order. A rule with parameters is kept or dropped whole,
+never split by its arguments, and the machine's invariants run after every step
+as before. The `minLength` caveat above applies unchanged. Preconditions are
+checked when the sequence runs, not when it is drawn: a subset made only of
+guarded rules produces steps that the run then skips.

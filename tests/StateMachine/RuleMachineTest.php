@@ -24,6 +24,12 @@ use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\Machines\NamedGenerator
 use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\Machines\NonArrayGenerators;
 use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\Machines\NoRules;
 use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\Machines\ParameterisedInvariant;
+use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\Machines\PerCaseEmptyEnum;
+use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\Machines\PerCaseNullableEnum;
+use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\Machines\PerCaseOverriddenEnum;
+use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\Machines\PerCaseUnionEnum;
+use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\Machines\PerCaseWithoutEnum;
+use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\Machines\PerCaseWithTwoEnums;
 use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\Machines\PrivateGuard;
 use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\Machines\PrivateRule;
 use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\Machines\StaticRule;
@@ -138,6 +144,12 @@ final class RuleMachineTest
         yield 'instance generators' => [InstanceGenerators::class, 'Gen::rules(): generators ' . InstanceGenerators::class . '::stepGenerators() must be a public static method'];
         yield 'non-array generators' => [NonArrayGenerators::class, 'Gen::rules(): generators ' . NonArrayGenerators::class . '::stepGenerators() must return an array, got string'];
         yield 'unnamed generators' => [UnnamedGenerators::class, 'Gen::rules(): generators ' . UnnamedGenerators::class . '::stepGenerators() must map parameter names to generators'];
+        yield 'perCase without an enum' => [PerCaseWithoutEnum::class, 'Gen::rules(): rule ' . PerCaseWithoutEnum::class . '::step() is perCase, so it must take exactly one enum parameter, found 0'];
+        yield 'perCase with two enums' => [PerCaseWithTwoEnums::class, 'Gen::rules(): rule ' . PerCaseWithTwoEnums::class . '::step() is perCase, so it must take exactly one enum parameter, found 2'];
+        yield 'perCase nullable enum' => [PerCaseNullableEnum::class, 'Gen::rules(): rule ' . PerCaseNullableEnum::class . '::step() is perCase, but its enum parameter $light is nullable or part of a union'];
+        yield 'perCase union enum' => [PerCaseUnionEnum::class, 'Gen::rules(): rule ' . PerCaseUnionEnum::class . '::step() is perCase, but its enum parameter $light is nullable or part of a union'];
+        yield 'perCase empty enum' => [PerCaseEmptyEnum::class, 'Gen::rules(): rule ' . PerCaseEmptyEnum::class . '::step() is perCase, but ' . \Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\NoLight::class . ' has no cases'];
+        yield 'perCase overridden enum' => [PerCaseOverriddenEnum::class, 'Gen::rules(): rule ' . PerCaseOverriddenEnum::class . '::step() is perCase, so its generators must not override $light'];
     }
 
     private function run(\Closure $factory): PropertyResult

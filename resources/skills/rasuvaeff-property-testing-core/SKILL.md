@@ -184,6 +184,7 @@ rejected at construction.
 | Weighted choice | `Gen::frequency([[7, $common], [3, $rare]])` | Takes generators, unlike `oneOf`/`elements` |
 | Equal choice between generators | `Gen::anyOf($a, $b, $c)` | `frequency` with weight 1 each, same sequence — the short form of `[[1, $a], [1, $b]]` |
 | Case that must LACK an operation | `Gen::swarm(Gen::oneOf(...))` / `Gen::swarm(Gen::commands(...))` / `Gen::swarm(Gen::rules(...))` | Swarm testing: each case uses a random non-empty subset of the variants; shrinking stays inside that subset |
+| Swarm a machine whose lifecycle is one `transition(Enum $t)` rule | `#[Rule(perCase: true)]` + `Gen::swarm(Gen::rules(...))` | Each enum case becomes its own swarm variant; plain (unswarmed) generation is seed-for-seed unchanged |
 | UUID v4 | `Gen::uuid()` | |
 | Date/time | `Gen::datetime($min, $max)` | UTC `DateTimeImmutable` |
 | URL / email / IP | `Gen::url()`, `Gen::email()`, `Gen::ipv4()`, `Gen::ipv6()` | Domain-shaped, shrink meaningfully; `ipv6()` is canonical RFC 5952 text and shrinks to `::` |

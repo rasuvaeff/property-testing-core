@@ -16,7 +16,11 @@ use Rasuvaeff\PropertyTesting\StateMachine\CommandSequence;
 use Rasuvaeff\PropertyTesting\StateMachine\RuleSequence;
 use Rasuvaeff\PropertyTesting\StateMachine\RuleStep;
 use Rasuvaeff\PropertyTesting\Swarmable;
+use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\Light;
+use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\LightOnlyMachine;
+use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\PlainTrafficLightMachine;
 use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\StackMachine;
+use Rasuvaeff\PropertyTesting\Tests\StateMachine\Support\TrafficLightMachine;
 use Rasuvaeff\PropertyTesting\Tests\Support\Trees;
 use Testo\Assert;
 use Testo\Codecov\Covers;
@@ -30,6 +34,7 @@ use Testo\Test;
 #[Test]
 #[Covers(RuleSequenceArbitrary::class)]
 #[Covers(Gen::class)]
+#[Covers(RuleMachine::class)]
 final class RuleSequenceArbitraryTest
 {
     public function rulesIsSwarmableWithOneVariantPerRule(): void
@@ -127,6 +132,102 @@ final class RuleSequenceArbitraryTest
         }
 
         Assert::true($pushOnly > 0);
+    }
+
+    public function aPerCaseRuleIsOneVariantPerCaseBeforeTheNextRule(): void
+    {
+        $rules = Gen::rules(TrafficLightMachine::class, minLength: 6, maxLength: 6);
+        \assert($rules instanceof RuleSequenceArbitrary);
+
+        Assert::same($rules->variantCount(), 4);
+        Assert::same($this->stepsUsed($rules->withVariants([0]), seeds: 20), ['switchTo:Red']);
+        Assert::same($this->stepsUsed($rules->withVariants([1]), seeds: 20), ['switchTo:Amber']);
+        Assert::same($this->stepsUsed($rules->withVariants([2]), seeds: 20), ['switchTo:Green']);
+        Assert::same($this->stepsUsed($rules->withVariants([3]), seeds: 20), ['wait']);
+        Assert::same($this->stepsUsed($rules->withVariants([0, 2]), seeds: 20), ['switchTo:Green', 'switchTo:Red']);
+    }
+
+    public function aPerCaseVariantStillDrawsTheRulesOtherParameters(): void
+    {
+        $restricted = Gen::rules(TrafficLightMachine::class, minLength: 8, maxLength: 8)->withVariants([1]);
+        $blinks = [];
+
+        for ($seed = 0; $seed < 10; ++$seed) {
+            $sequence = $restricted->generate(new Random($seed))->value;
+            \assert($sequence instanceof RuleSequence);
+
+            foreach ($sequence->steps as $step) {
+                Assert::same($step->arguments['light'], Light::Amber);
+                $blinks[] = $step->arguments['blink'];
+            }
+        }
+
+        Assert::same(array_values(array_unique($blinks)), [true, false]);
+    }
+
+    public function theFlagLeavesPlainGenerationSeedForSeedUnchanged(): void
+    {
+        for ($seed = 0; $seed < 30; ++$seed) {
+            Assert::same(
+                $this->stepsOf(Gen::rules(TrafficLightMachine::class, maxLength: 15)->generate(new Random($seed))->value, withArguments: true),
+                $this->stepsOf(Gen::rules(PlainTrafficLightMachine::class, maxLength: 15)->generate(new Random($seed))->value, withArguments: true),
+            );
+        }
+    }
+
+    public function swarmingASingleRuleMachineLeavesSomeCasesOut(): void
+    {
+        $swarm = Gen::swarm(Gen::rules(LightOnlyMachine::class, minLength: 12, maxLength: 12));
+        $lacking = 0;
+        $seen = [];
+
+        for ($seed = 0; $seed < 40; ++$seed) {
+            $used = array_values(array_unique($this->stepsOf($swarm->generate(new Random($seed))->value)));
+            $lacking += \count($used) < 3 ? 1 : 0;
+            $seen = [...$seen, ...$used];
+        }
+
+        $seen = array_values(array_unique($seen));
+        sort($seen);
+
+        Assert::true($lacking > 0);
+        Assert::same($seen, ['switchTo:Amber', 'switchTo:Green', 'switchTo:Red']);
+        // Without the swarm every sequence of that length meets every case.
+        Assert::same(Gen::rules(LightOnlyMachine::class)->variantCount(), 3);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function stepsUsed(RuleSequenceArbitrary $arbitrary, int $seeds): array
+    {
+        $used = [];
+
+        for ($seed = 0; $seed < $seeds; ++$seed) {
+            $used = [...$used, ...$this->stepsOf($arbitrary->generate(new Random($seed))->value)];
+        }
+
+        $used = array_values(array_unique($used));
+        sort($used);
+
+        return $used;
+    }
+
+    /**
+     * A step as `rule` or `rule:Case`, optionally with every argument.
+     *
+     * @return list<string>
+     */
+    private function stepsOf(mixed $sequence, bool $withArguments = false): array
+    {
+        \assert($sequence instanceof RuleSequence);
+
+        return array_map(
+            static fn(RuleStep $step): string => $withArguments
+                ? $step->rule . json_encode(array_map(static fn(mixed $v): mixed => $v instanceof \UnitEnum ? $v->name : $v, $step->arguments), JSON_THROW_ON_ERROR)
+                : $step->rule . (($step->arguments['light'] ?? null) instanceof Light ? ':' . $step->arguments['light']->name : ''),
+            $sequence->steps,
+        );
     }
 
     /**

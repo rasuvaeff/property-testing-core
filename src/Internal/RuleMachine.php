@@ -23,6 +23,14 @@ final readonly class RuleMachine
     /** @var non-empty-list<ArbitraryInterface<RuleStep>> */
     public array $stepGenerators;
 
+    /**
+     * The swarm's view: {@see $stepGenerators}, except that a `perCase` rule
+     * stands as one generator per case of its enum parameter, in `cases()` order.
+     *
+     * @var non-empty-list<ArbitraryInterface<RuleStep>>
+     */
+    public array $swarmVariants;
+
     /** @var list<non-empty-string> */
     public array $invariants;
 
@@ -78,26 +86,51 @@ final readonly class RuleMachine
         $this->invariants = $invariants;
 
         $generators = [];
+        $variants = [];
 
         foreach ($rules as $method) {
-            $generators[] = $this->stepGenerator($reflection, $method, $invariants);
+            $overrides = $this->overrides($reflection, $method);
+            // Checked before the plain generator is built: its refusal of a
+            // union or a caseless enum would hide the one that names the flag.
+            $split = $method->getAttributes(Rule::class)[0]->newInstance()->perCase
+                ? $this->enumParameter($reflection, $method, $overrides)
+                : null;
+            $generators[] = $this->stepGenerator($reflection, $method, $invariants, $overrides);
+
+            if ($split === null) {
+                $variants[] = $generators[array_key_last($generators)];
+
+                continue;
+            }
+
+            [$parameter, $cases] = $split;
+
+            foreach ($cases as $case) {
+                $variants[] = $this->stepGenerator($reflection, $method, $invariants, [$parameter => Gen::constant($case)] + $overrides);
+            }
         }
 
+        // One generator per rule and at least one variant per rule: both are as
+        // non-empty as $rules, which older Psalm loses across the loop.
+        /** @var non-empty-list<ArbitraryInterface<RuleStep>> $generators */
         $this->stepGenerators = $generators;
+        /** @var non-empty-list<ArbitraryInterface<RuleStep>> $variants */
+        $this->swarmVariants = $variants;
     }
 
     /**
      * @param \ReflectionClass<object> $class
      * @param list<non-empty-string> $invariants
+     * @param array<string, ArbitraryInterface> $overrides
      *
      * @return ArbitraryInterface<RuleStep>
      */
-    private function stepGenerator(\ReflectionClass $class, \ReflectionMethod $method, array $invariants): ArbitraryInterface
+    private function stepGenerator(\ReflectionClass $class, \ReflectionMethod $method, array $invariants, array $overrides): ArbitraryInterface
     {
         /** @var non-empty-string $rule */
         $rule = $method->getName();
         $precondition = $this->precondition($class, $method);
-        $parameters = Gen::forParameters($method, $this->overrides($class, $method));
+        $parameters = Gen::forParameters($method, $overrides);
 
         /** @var ArbitraryInterface<array<string, mixed>> $arguments */
         $arguments = $parameters === [] ? Gen::constant([]) : Gen::record($parameters);
@@ -107,6 +140,59 @@ final readonly class RuleMachine
             /** @param array<string, mixed> $drawn */
             static fn(array $drawn): RuleStep => new RuleStep($rule, $drawn, $precondition, $invariants),
         );
+    }
+
+    /**
+     * The one enum parameter a `perCase` rule splits on, and its cases.
+     *
+     * @param \ReflectionClass<object> $class
+     * @param array<string, ArbitraryInterface> $overrides
+     *
+     * @return array{non-empty-string, non-empty-list<\UnitEnum>}
+     */
+    private function enumParameter(\ReflectionClass $class, \ReflectionMethod $method, array $overrides): array
+    {
+        $where = sprintf('Gen::rules(): rule %s::%s() is perCase', $class->getName(), $method->getName());
+        $found = [];
+
+        foreach ($method->getParameters() as $parameter) {
+            $type = $parameter->getType();
+            $members = $type instanceof \ReflectionUnionType || $type instanceof \ReflectionIntersectionType ? $type->getTypes() : [$type];
+            $enums = array_filter(
+                $members,
+                static fn(?\ReflectionType $member): bool => $member instanceof \ReflectionNamedType && enum_exists($member->getName()),
+            );
+
+            if ($enums === []) {
+                continue;
+            }
+
+            if (!$type instanceof \ReflectionNamedType || $type->allowsNull()) {
+                throw new \InvalidArgumentException(sprintf('%s, but its enum parameter $%s is nullable or part of a union', $where, $parameter->getName()));
+            }
+
+            $found[] = [$parameter->getName(), $type->getName()];
+        }
+
+        if (\count($found) !== 1) {
+            throw new \InvalidArgumentException(sprintf('%s, so it must take exactly one enum parameter, found %d', $where, \count($found)));
+        }
+
+        [[$name, $enum]] = $found;
+
+        if (\array_key_exists($name, $overrides)) {
+            throw new \InvalidArgumentException(sprintf('%s, so its generators must not override $%s', $where, $name));
+        }
+
+        /** @var class-string<\UnitEnum> $enum */
+        $cases = $enum::cases();
+
+        if ($cases === []) {
+            throw new \InvalidArgumentException(sprintf('%s, but %s has no cases', $where, $enum));
+        }
+
+        /** @var non-empty-string $name */
+        return [$name, $cases];
     }
 
     /**

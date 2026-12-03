@@ -100,3 +100,22 @@ never split by its arguments, and the machine's invariants run after every step
 as before. The `minLength` caveat above applies unchanged. Preconditions are
 checked when the sequence runs, not when it is drawn: a subset made only of
 guarded rules produces steps that the run then skips.
+
+A machine that drives its whole lifecycle through one rule with an enum
+parameter is one variant, kept every time — swarming it changes nothing. Mark
+that rule `#[Rule(perCase: true)]` and the swarm counts one variant per case of
+the enum, in `cases()` order; the rule's other parameters are still drawn:
+
+```php
+#[Rule(perCase: true)]
+public function transition(OrderTransition $to): void { /* ... */ }
+
+Gen::swarm(Gen::rules(OrderMachine::class)); // some sequences never Cancel, some never Ship
+```
+
+The flag changes the swarm alone. Without `swarm()` the same seed draws the
+same sequence with or without it, so an unswarmed property over the same
+machine, and the counterexamples stored for it, are untouched. The rule must
+take exactly one enum parameter — not nullable, not part of a union, with at
+least one case — and its `<rule>Generators()` must not override it;
+`Gen::rules()` refuses anything else by name.

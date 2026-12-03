@@ -436,6 +436,24 @@ with parameters is kept or dropped whole. Preconditions are checked when the
 sequence runs, not when it is drawn, so a subset of guarded rules alone yields
 steps that the run then skips.
 
+A machine that drives its whole lifecycle through one rule with an enum
+parameter gains nothing from that — one rule is one variant, kept every time.
+Mark the rule `#[Rule(perCase: true)]` and the swarm counts it as one variant
+per case of that enum, in `cases()` order, so a sequence can leave transitions
+out ("an order that is never cancelled"). Its other parameters are still drawn.
+The flag changes the swarm alone: without `swarm()` the same seed draws the same
+sequence with or without it, so stored counterexamples keep replaying. The rule
+must take exactly one enum parameter (not nullable, not in a union, with at
+least one case) and no override for it; anything else is refused when
+`Gen::rules()` reads the machine.
+
+```php
+#[Rule(perCase: true)]
+public function transition(OrderTransition $to): void { /* ... */ }
+
+Gen::swarm(Gen::rules(OrderMachine::class)); // some sequences never Cancel, some never Ship
+```
+
 A swarm over `Gen::commands()` or `Gen::rules()` with a non-zero `$minLength` can leave a case
 with no applicable command; that throws `GenerationExhaustedException`, exactly as an
 unrestricted generator starved by its model does.

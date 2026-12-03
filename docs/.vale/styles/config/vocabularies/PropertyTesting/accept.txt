@@ -45,6 +45,7 @@ jqwik
 [Mm]onorepo
 [Mm]ultibyte
 [Nn]amespace
+[Nn]ullable
 PCRE
 PHPUnit
 [Pp]ostcondition
@@ -57,6 +58,7 @@ PROPERTY_DB
 [Ss]ubtree
 Symfony
 Testo
+[Uu]nswarmed
 userinfo
 [Uu]nshrunk
 [Uu]nshuffled

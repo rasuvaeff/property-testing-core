@@ -19,8 +19,12 @@ use Rasuvaeff\PropertyTesting\Swarmable;
  *
  * It is a {@see Swarmable} with one variant per `#[Rule]` method, in
  * declaration order, so `Gen::swarm(Gen::rules(...))` restricts a sequence to
- * some of the rules. A rule with parameters is one variant: it is kept or
- * dropped whole, never split by its arguments. Restricting delegates to the
+ * some of the rules. A rule with parameters is one variant — kept or dropped
+ * whole — unless it is `#[Rule(perCase: true)]`: then each case of its enum
+ * parameter is a variant of its own, in `cases()` order. That split exists in
+ * the swarm's view alone; {@see generate()} draws from one generator per rule
+ * exactly as without the flag, so a seed yields the same sequence either way
+ * and stored counterexamples keep replaying. Restricting delegates to the
  * underlying sequence generator, so the length bounds and the
  * {@see \Rasuvaeff\PropertyTesting\GenerationExhaustedException} edge they
  * carry behave exactly as for `swarm(commands(...))`, and the invariants are
@@ -33,10 +37,12 @@ final readonly class RuleSequenceArbitrary implements Swarmable
 {
     /**
      * @param CommandSequenceArbitrary $steps Generates sequences of {@see RuleStep}s, one generator per rule.
+     * @param CommandSequenceArbitrary $variants The same sequences over the swarm's view, where a `perCase` rule is one generator per case.
      * @param list<non-empty-string> $invariants The machine's invariant methods.
      */
     public function __construct(
         private CommandSequenceArbitrary $steps,
+        private CommandSequenceArbitrary $variants,
         private array $invariants,
     ) {}
 
@@ -62,17 +68,19 @@ final readonly class RuleSequenceArbitrary implements Swarmable
     #[\Override]
     public function variantCount(): int
     {
-        return $this->steps->variantCount();
+        return $this->variants->variantCount();
     }
 
     /**
-     * @param list<int> $indices Rule positions to keep, in `#[Rule]` declaration order.
+     * @param list<int> $indices Variant positions to keep: rules in `#[Rule]` declaration order, a `perCase` rule's cases in `cases()` order.
      *
      * @throws \InvalidArgumentException When an index falls outside the rules.
      */
     #[\Override]
     public function withVariants(array $indices): self
     {
-        return new self($this->steps->withVariants($indices), $this->invariants);
+        $restricted = $this->variants->withVariants($indices);
+
+        return new self($restricted, $restricted, $this->invariants);
     }
 }

@@ -228,7 +228,12 @@ final readonly class CommandSequenceArbitrary implements Swarmable
             // 2. Then simplify each command through its own tree, length fixed.
             foreach ($commands as $index => $command) {
                 foreach ($command->shrinks() as $smaller) {
-                    yield $this->tree(array_replace($commands, [$index => $smaller]));
+                    $replaced = array_replace($commands, [$index => $smaller]);
+                    // psalm 7.38+ infers the replacement as a keyed shape;
+                    // the keys are sequential, so the list annotation is the
+                    // truth and older psalm reads the same annotation fine.
+                    /** @var list<Shrinkable<Command>> $replaced */
+                    yield $this->tree($replaced);
                 }
             }
         });

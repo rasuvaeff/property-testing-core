@@ -105,11 +105,15 @@ final readonly class DictionaryArbitrary implements ArbitraryInterface
             );
         }
 
+        // The write loop above re-widens the key type to int|string: psalm
+        // cannot see that the redraw rules (a canonical integer string is
+        // rejected like a collision) keep every surviving key within TKey.
+        /** @var array<TKey, Shrinkable<TValue>> $entries */
         return $this->tree($entries);
     }
 
     /**
-     * @param array<array-key, Shrinkable<TValue>> $entries
+     * @param array<TKey, Shrinkable<TValue>> $entries
      *
      * @return Shrinkable<array<TKey, TValue>>
      */

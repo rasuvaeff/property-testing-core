@@ -134,7 +134,12 @@ final readonly class SubsetArbitrary implements ArbitraryInterface
                 $delta = $position - $floor;
 
                 while ($delta > 0) {
-                    yield $this->tree(array_replace($indices, [$rank => $position - $delta]));
+                    $replaced = array_replace($indices, [$rank => $position - $delta]);
+                    // psalm 7.38+ infers the replacement as a keyed shape;
+                    // the keys are sequential, so the list annotation is the
+                    // truth and older psalm reads the same annotation fine.
+                    /** @var list<int> $replaced */
+                    yield $this->tree($replaced);
 
                     $delta = intdiv($delta, 2);
                 }

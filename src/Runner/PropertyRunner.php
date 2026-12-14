@@ -1129,7 +1129,15 @@ final readonly class PropertyRunner
                     $descent,
                     $descent->tape[$position],
                     'draw#' . ($position + 1),
-                    static fn(Shrinkable $candidate): array => [$descent->trees, array_replace($descent->tape, [$position => $candidate])],
+                    static function (Shrinkable $candidate) use ($descent, $position): array {
+                        // psalm 7.38+ infers the replacement as a keyed shape;
+                        // the position is an existing tape offset, so the list
+                        // annotation is the truth and older psalm agrees.
+                        $tape = array_replace($descent->tape, [$position => $candidate]);
+
+                        /** @var list<Shrinkable> $tape */
+                        return [$descent->trees, $tape];
+                    },
                     $random,
                     $listeners,
                     $identity,
@@ -1151,7 +1159,7 @@ final readonly class PropertyRunner
      * indexes back into, so both sides count the same things.
      *
      * @param Shrinkable<mixed> $node
-     * @param \Closure(Shrinkable): array{0: array<string, Shrinkable>, 1: list<Shrinkable>} $place
+     * @param \Closure(Shrinkable): list{array<string, Shrinkable>, list<Shrinkable>} $place
      *        The trees and tape to run with the candidate in the node's place.
      * @param list<PropertyListener> $listeners
      * @return bool Whether a candidate was accepted.
@@ -1314,6 +1322,10 @@ final readonly class PropertyRunner
 
             $trial = $position === null ? array_replace($descent->trees, [$name => $candidate]) : $descent->trees;
             $trialTape = $position === null ? $descent->tape : array_replace($descent->tape, [$position => $candidate]);
+            // psalm 7.38+ infers the replacement as a keyed shape; the
+            // position is an existing tape offset, so the list annotation is
+            // the truth and older psalm agrees.
+            /** @var list<Shrinkable> $trialTape */
             [$outcome, $recorded, $trialNotes] = $this->trial($executor, $trial, $trialTape, $random);
             ++$descent->trials;
 

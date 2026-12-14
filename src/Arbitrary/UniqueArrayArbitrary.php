@@ -126,7 +126,12 @@ final readonly class UniqueArrayArbitrary implements ArbitraryInterface
                         continue;
                     }
 
-                    yield $this->tree(array_replace($elements, [$index => $smaller]));
+                    $replaced = array_replace($elements, [$index => $smaller]);
+                    // psalm 7.38+ infers the replacement as a keyed shape;
+                    // the keys are sequential, so the list annotation is the
+                    // truth and older psalm reads the same annotation fine.
+                    /** @var list<Shrinkable<TElement>> $replaced */
+                    yield $this->tree($replaced);
                 }
             }
         });

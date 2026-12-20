@@ -129,7 +129,7 @@ native domain. PHPUnit adapter parity:
 themselves) is where those knobs are defined; the adapters pass them straight
 through. Their sharp edges: `shrinkBudgetMs` trades determinism for a bounded
 descent, and `phases` takes `Phase::Examples`/`Corpus`/`Random`/`Shrink` (`[]` throws, a set
-without `Shrink` IS `ShrinkMode::Off`, a set with neither `Random` nor `Examples` throws,
+without `Shrink` IS `ShrinkMode::Off`, a set with neither `Random` nor `Examples` throws, a set without `Random` on a property with no examples throws from the runner when the property pinned it but passes with zero checks plus a `PropertyNotExercised` event when `PROPERTY_PHASES` chose it (`PropertyConfig::$phasesFromEnvironment`; adapters aggregate one summary line),
 a set without `Random` reports zero
 statistics and passes unless an enabled example or corpus replay failed first,
 and `Phase::Corpus` gates replay only). Every element must be a `Phase`: a

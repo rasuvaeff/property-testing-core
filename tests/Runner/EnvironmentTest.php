@@ -198,6 +198,7 @@ final class EnvironmentTest
 
         Assert::same($config->runs, 9);
         Assert::same($config->phases, [Phase::Random]);
+        Assert::true($config->phasesFromEnvironment);
         Assert::false($config->derandomize);
         Assert::same($config->edgeCases, EdgeCases::Mixin);
         Assert::false($config->exhaustive);
@@ -219,6 +220,12 @@ final class EnvironmentTest
         $unpinned = $environment->config();
         Assert::same($unpinned->seed, 5);
         Assert::same($unpinned->path, 'x:1');
+    }
+
+    public function declaredPhasesAreNotMarkedAsComingFromTheEnvironment(): void
+    {
+        Assert::false((new Environment())->config(phases: [Phase::Random])->phasesFromEnvironment);
+        Assert::false((new Environment())->config()->phasesFromEnvironment);
     }
 
     public function variablesListsEveryVariableInParseOrder(): void

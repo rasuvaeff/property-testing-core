@@ -5,10 +5,18 @@ declare(strict_types=1);
 namespace Rasuvaeff\PropertyTesting\Tests\Runner;
 
 use Rasuvaeff\PropertyTesting\CounterExample;
+use Rasuvaeff\PropertyTesting\Event\CorpusFailed;
+use Rasuvaeff\PropertyTesting\Gen;
 use Rasuvaeff\PropertyTesting\Internal\CorpusDocument;
+use Rasuvaeff\PropertyTesting\Runner\CallableTrialExecutor;
 use Rasuvaeff\PropertyTesting\Runner\CorpusEntry;
 use Rasuvaeff\PropertyTesting\Runner\FilesystemCorpus;
+use Rasuvaeff\PropertyTesting\Runner\Passed;
+use Rasuvaeff\PropertyTesting\Runner\PropertyConfig;
+use Rasuvaeff\PropertyTesting\Runner\PropertyDefinition;
+use Rasuvaeff\PropertyTesting\Runner\PropertyRunner;
 use Rasuvaeff\PropertyTesting\Runner\TargetDirection;
+use Rasuvaeff\PropertyTesting\Tests\Support\CollectingListener;
 use Rasuvaeff\PropertyTesting\Tests\Support\NoDiagnostics;
 use Rasuvaeff\PropertyTesting\Tests\Support\Priority;
 use Testo\Assert;
@@ -29,6 +37,75 @@ final class FilesystemCorpusTest
     public function recallIsEmptyWithoutARecord(): void
     {
         Assert::same($this->storage()->recall(self::ID, ['x']), []);
+    }
+
+    public function aDirectoryUnderARegularFileFailsTheFirstRecallOnly(): void
+    {
+        $file = $this->dir . '/plain';
+        file_put_contents($file, '');
+        $storage = new FilesystemCorpus($file . '/corpus');
+
+        try {
+            $storage->recall(self::ID, ['x']);
+            Assert::fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            Assert::same($e->getMessage(), sprintf('Corpus directory "%s/corpus" does not exist and cannot be created', $file));
+        }
+
+        // Memoized: one warning per corpus, not one per property.
+        Assert::same($storage->recall(self::ID, ['x']), []);
+        Assert::same($storage->recall('Other::p', ['x']), []);
+    }
+
+    public function anUnwritableCorpusWarnsOnceThroughCorpusFailedAndLeavesPassingPropertiesGreen(): void
+    {
+        $file = $this->dir . '/plain';
+        file_put_contents($file, '');
+        $corpus = new FilesystemCorpus($file . '/corpus');
+        $listener = new CollectingListener();
+
+        foreach (['A::p', 'B::p'] as $id) {
+            $result = (new PropertyRunner())->run(
+                new PropertyDefinition(
+                    id: $id,
+                    name: 'p',
+                    generators: ['x' => Gen::intBetween(0, 10)],
+                    parameterNames: ['x'],
+                    config: new PropertyConfig(runs: 5, seed: 1),
+                ),
+                new CallableTrialExecutor(static function (int $x): void {}),
+                [$listener],
+                $corpus,
+            );
+            Assert::instanceOf($result, Passed::class);
+        }
+
+        $failures = $listener->ofType(CorpusFailed::class);
+        Assert::same(count($failures), 1);
+        Assert::same($failures[0]->propertyId, 'A::p');
+        Assert::same($failures[0]->operation, 'recall');
+    }
+
+    public function aDirectoryThatIsARegularFileFailsTheProbe(): void
+    {
+        $file = $this->dir . '/plain';
+        file_put_contents($file, '');
+
+        try {
+            (new FilesystemCorpus($file))->recall(self::ID, ['x']);
+            Assert::fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            Assert::same($e->getMessage(), sprintf('Corpus directory "%s" is not a directory', $file));
+        }
+    }
+
+    public function aMissingButCreatableDirectoryIsCreatedByTheProbeAndLeftEmpty(): void
+    {
+        $nested = $this->dir . '/a/b';
+
+        Assert::same((new FilesystemCorpus($nested))->recall(self::ID, ['x']), []);
+        Assert::true(is_dir($nested));
+        Assert::same(array_values(array_diff((array) scandir($nested), ['.', '..'])), []);
     }
 
     public function anEmptyDirectoryIsRefused(): void

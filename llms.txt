@@ -135,6 +135,10 @@ $definition = new PropertyDefinition(
 //   [] throws, and so does any element that is not a Phase; no Shrink ==
 //   ShrinkMode::Off; Phase::Corpus gates REPLAY only
 //   (a fresh falsification is still stored) and ANDs with replayRegressions;
+//   no Random + no examples: pinned by the property -> InvalidArgumentException
+//   from PropertyRunner::run() before the run; from PROPERTY_PHASES
+//   (PropertyConfig::$phasesFromEnvironment, set by Environment::config()) ->
+//   Passed, 0 checks, PropertyNotExercised event (adapters aggregate one line);
 //   no Random -> attempts: 0, checks: 0, no coverage assessment, and Passed
 //   unless an enabled example or corpus replay failed first. A corpus SEED entry
 //   still replays a whole random phase (>= runsBeforeFailure + 1 attempts) — that
@@ -302,6 +306,9 @@ new best on a `Target` label, in either phase),
 filesystem write that could not complete, a search document that could not be read/written;
 property continues without it; `CorpusStored` only after a confirmed write),
 `CorpusReplayInconclusive(propertyId, seed, result)` (a seed replay that neither passed nor failed),
+`PropertyNotExercised(propertyId, reason)` (PROPERTY_PHASES dropped Random, no examples, no corpus replay:
+Passed with 0 checks; DiagnosticLines::ofEvent() returns null — adapters count and print ONE summary line),
+FilesystemCorpus probes its directory once per instance on first recall -> CorpusFailed('recall') if unusable,
 `PropertyFinished(propertyId, ?failure, ?distribution, ?search)` — `search` is a `SearchReport`
 (`evaluations`, `targets: array<string, TargetOutcome{label, direction, ?best, improvements, recalled}>`,
 `toArray()`), null unless the body targeted something; also on `RunStatistics::$search`.

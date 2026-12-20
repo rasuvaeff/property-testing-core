@@ -7,6 +7,7 @@ namespace Rasuvaeff\PropertyTesting\Tests\Runner;
 use Rasuvaeff\PropertyTesting\Classify;
 use Rasuvaeff\PropertyTesting\CounterExample;
 use Rasuvaeff\PropertyTesting\Event\ExampleStarted;
+use Rasuvaeff\PropertyTesting\Event\PropertyNotExercised;
 use Rasuvaeff\PropertyTesting\Event\RunStarted;
 use Rasuvaeff\PropertyTesting\Event\ShrinkAccepted;
 use Rasuvaeff\PropertyTesting\Event\ShrinkTried;
@@ -15,6 +16,7 @@ use Rasuvaeff\PropertyTesting\Internal\PhaseCounters;
 use Rasuvaeff\PropertyTesting\Runner\CallableTrialExecutor;
 use Rasuvaeff\PropertyTesting\Runner\CorpusEntry;
 use Rasuvaeff\PropertyTesting\Runner\CoverageFailed;
+use Rasuvaeff\PropertyTesting\Runner\Environment;
 use Rasuvaeff\PropertyTesting\Runner\Falsified;
 use Rasuvaeff\PropertyTesting\Runner\Passed;
 use Rasuvaeff\PropertyTesting\Runner\Phase;
@@ -162,6 +164,105 @@ final class PropertyRunnerPhasesTest
         Assert::instanceOf($bounded, Falsified::class);
         Assert::instanceOf($full, Falsified::class);
         Assert::same($this->fingerprint($bounded->counterExample()), $this->fingerprint($full->counterExample()));
+    }
+
+    public function examplesOnlyPhasesPinnedByThePropertyWithoutExamplesAreRefusedBeforeTheRun(): void
+    {
+        $listener = new CollectingListener();
+        $executed = 0;
+
+        try {
+            (new PropertyRunner())->run(
+                new PropertyDefinition(
+                    id: 'phases::unexercised',
+                    name: 'unexercised',
+                    generators: ['value' => Gen::intBetween(0, 10)],
+                    parameterNames: ['value'],
+                    config: new PropertyConfig(runs: 10, seed: 42, phases: [Phase::Examples, Phase::Corpus, Phase::Shrink]),
+                ),
+                new CallableTrialExecutor(static function (int $value) use (&$executed): void {
+                    ++$executed;
+                }),
+                [$listener],
+            );
+            Assert::fail('Expected InvalidArgumentException');
+        } catch (\InvalidArgumentException $e) {
+            Assert::same(
+                $e->getMessage(),
+                'Property "phases::unexercised" runs without Phase::Random but declares no examples; nothing would be checked',
+            );
+        }
+
+        Assert::same($executed, 0);
+        Assert::same($listener->events, []);
+    }
+
+    public function examplesOnlyPhasesFromTheEnvironmentWithoutExamplesPassAndReportNotExercised(): void
+    {
+        $listener = new CollectingListener();
+        $config = Environment::fromVariables(['PROPERTY_PHASES' => 'examples'])->config(runs: 10, seed: 42);
+
+        $result = (new PropertyRunner())->run(
+            new PropertyDefinition(
+                id: 'phases::unexercised',
+                name: 'unexercised',
+                generators: ['value' => Gen::intBetween(0, 10)],
+                parameterNames: ['value'],
+                config: $config,
+            ),
+            new CallableTrialExecutor(static function (int $value): void {}),
+            [$listener],
+        );
+
+        Assert::instanceOf($result, Passed::class);
+        Assert::same($result->statistics->checks, 0);
+        Assert::same($listener->shapes(), ['PropertyStarted', 'PropertyNotExercised', 'PropertyFinished']);
+        $event = $listener->ofType(PropertyNotExercised::class)[0];
+        Assert::same($event->propertyId, 'phases::unexercised');
+        Assert::same($event->reason, PropertyNotExercised::REASON_NO_EXAMPLES);
+    }
+
+    public function examplesOnlyPhasesFromTheEnvironmentWithExamplesAreExercised(): void
+    {
+        $listener = new CollectingListener();
+
+        $result = (new PropertyRunner())->run(
+            new PropertyDefinition(
+                id: 'phases::exercised',
+                name: 'exercised',
+                generators: ['value' => Gen::intBetween(0, 10)],
+                parameterNames: ['value'],
+                config: new PropertyConfig(runs: 10, seed: 42, phases: [Phase::Examples], phasesFromEnvironment: true),
+                examples: [[1]],
+            ),
+            new CallableTrialExecutor(static function (int $value): void {}),
+            [$listener],
+        );
+
+        Assert::instanceOf($result, Passed::class);
+        Assert::same($listener->ofType(PropertyNotExercised::class), []);
+    }
+
+    public function aCorpusReplayCountsAsExercisingAnEnvironmentRestrictedProperty(): void
+    {
+        $listener = new CollectingListener();
+        $corpus = new RecordingCorpus([CorpusEntry::values(arguments: ['value' => 1], seed: 7)]);
+
+        $result = (new PropertyRunner())->run(
+            new PropertyDefinition(
+                id: 'phases::replayed',
+                name: 'replayed',
+                generators: ['value' => Gen::intBetween(0, 10)],
+                parameterNames: ['value'],
+                config: new PropertyConfig(runs: 10, seed: 42, phases: [Phase::Examples, Phase::Corpus], phasesFromEnvironment: true),
+            ),
+            new CallableTrialExecutor(static function (int $value): void {}),
+            [$listener],
+            $corpus,
+        );
+
+        Assert::instanceOf($result, Passed::class);
+        Assert::same($listener->ofType(PropertyNotExercised::class), []);
     }
 
     public function withoutTheRandomPhaseTheStatisticsAreHonestZeros(): void

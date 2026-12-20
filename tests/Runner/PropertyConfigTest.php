@@ -37,6 +37,12 @@ final class PropertyConfigTest
         Assert::same($config->searchRuns, 0);
     }
 
+    public function phasesAreDeclaredByThePropertyByDefault(): void
+    {
+        Assert::false((new PropertyConfig())->phasesFromEnvironment);
+        Assert::true((new PropertyConfig(phasesFromEnvironment: true))->phasesFromEnvironment);
+    }
+
     public function everyPhaseRunsByDefault(): void
     {
         $config = new PropertyConfig();

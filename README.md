@@ -621,6 +621,7 @@ no environment:
 | `exhaustive` | `false` | Enumerate the whole parameter domain instead of sampling it, when every generator is `Enumerable` and the product fits `exhaustiveBudget` — see [Exhaustive mode](#exhaustive-mode) |
 | `exhaustiveBudget` | `10_000` | The largest domain `exhaustive` walks; above it the phase samples and the report says why |
 | `flakyReplays` | `2` | Re-executions of the minimised counterexample; one that passes marks it flaky — see [Flaky detection](#flaky-detection) |
+| `phasesFromEnvironment` | `false` | Whether `phases` came from `PROPERTY_PHASES`; set by `Environment::config()`, decides how a set without `Random` treats a property with no examples (see the phase rules) |
 | `searchRuns` | `0` | Bodies the targeted search may execute after the random phase, for a body that reports a `Target` — see [Targeted search](#targeted-search-target) |
 
 All three millisecond limits share one ceiling — `intdiv(PHP_INT_MAX, 2_000_000)`,
@@ -799,6 +800,7 @@ new PropertyConfig();                                          // every phase (t
 | Empty phase set | `InvalidArgumentException` — a run with no phases has nothing to report |
 | Phase set holding anything but a `Phase` | `InvalidArgumentException` — an unrecognised stage would simply not run, and the property would report green having checked nothing |
 | Phase set without `Random` and without `Examples` | `InvalidArgumentException` — corpus replay and shrinking only revisit what a checking phase found, and on their own used to pass having checked nothing |
+| Phase set without `Random` on a property with no examples | Depends on who chose the set. Pinned by the property (attribute, fluent call, `PropertyConfig` built directly): `InvalidArgumentException` naming the property, raised by `PropertyRunner::run()` before the run — it would pass having checked nothing. Dialled by `PROPERTY_PHASES` (`Environment::config()` sets `PropertyConfig::$phasesFromEnvironment`): no exception — a suite-wide dial must not break properties it was not aimed at — the run is `Passed` with zero checks and emits `PropertyNotExercised`, which adapters count into one summary line per test run (core prints nothing for it). A replayed corpus entry counts as exercising the property |
 | Phase set without `Shrink` | Exactly `ShrinkMode::Off`; the stricter of the two knobs always wins |
 | `Phase::Corpus` | Gates corpus **replay** only, and composes with `replayRegressions` as an AND; a fresh falsification is still recorded |
 | Phase set without `Random` | Nothing is generated: honest zero statistics (`attempts: 0`, `checks: 0`) and coverage requirements dropped rather than assessed against an empty denominator. The result is `Passed` once the enabled earlier phases pass — a pinned example or a corpus entry that fails still reports its own failure. One exception to "nothing": a corpus **seed** entry replays a whole random phase (at least `runsBeforeFailure + 1` attempts, as many as it takes to reach the recorded failure) even without `Random` — that replay is what the entry is — and those attempts are not the random phase, so they do not appear in the zero statistics of the `Passed` that follows |
@@ -835,7 +837,7 @@ nor pass — it gave up on discards, ran out of budget, missed a coverage gate,
 timed out — is inconclusive: the entry is kept, the property goes on, and a
 `CorpusReplayInconclusive` event says so (one machine's flaky replay used to
 turn every machine sharing the corpus red). A prune that fails is a
-`CorpusFailed`, not a `CorpusPruned`, and recording carries on. No corpus argument means no replay and no filesystem
+`CorpusFailed`, not a `CorpusPruned`, and recording carries on. `FilesystemCorpus` checks its directory once per instance, on the first recall: missing is created, a regular file, an uncreatable path or a read-only directory is a `CorpusFailed` (operation `recall`) on that first property only — a corpus that can never be written used to stay silent until the first falsification; the outcome is unaffected. No corpus argument means no replay and no filesystem
 access at all.
 
 `FilesystemCorpus` is the built-in implementation: one small JSON file per
@@ -935,6 +937,7 @@ IDE integration attaches without any engine change:
 | `CorpusReplayed` / `CorpusPruned` / `CorpusStored` | Corpus activity; `CorpusStored` only after a confirmed write |
 | `CorpusFailed` | The corpus threw (a Redis server down, a client error, a write that could not complete — `RedisCorpus` too, when its compare-and-set keeps losing or the document is another format version's —, a search document that could not be read or written); the property went on without it (after a failed prune, with it) |
 | `CorpusReplayInconclusive` | A recorded seed replayed to neither a pass nor the failure (seed, the replay's result); the entry is kept |
+| `PropertyNotExercised` | The property passed having checked nothing: `PROPERTY_PHASES` left out `Random`, it has no examples, no corpus entry replayed (`propertyId`, `reason` = `PropertyNotExercised::REASON_NO_EXAMPLES`). Emitted right before `PropertyFinished`; `DiagnosticLines::ofEvent()` returns null for it — adapters count these and print one summary line per test run |
 
 Events carry engine data only — never framework types. A listener exception
 aborts the run (an observer's failure is an infrastructure failure, not

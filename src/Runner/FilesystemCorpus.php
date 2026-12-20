@@ -49,6 +49,13 @@ final readonly class FilesystemCorpus implements Corpus, SearchCorpus
     public const SEQUENCE_EPOCH = 4;
 
     /**
+     * Whether the writability probe already ran for this instance: a readonly
+     * property holding a mutable object, so the probe runs once per corpus
+     * rather than once per property.
+     */
+    private \stdClass $probe;
+
+    /**
      * A values entry costs one run; a seed entry costs a whole random phase
      * (`runs` checks), so the two are capped separately. Oldest entries are
      * evicted first.
@@ -65,7 +72,7 @@ final readonly class FilesystemCorpus implements Corpus, SearchCorpus
     private const LOCK_FILE = '.corpus.lock';
 
     /**
-     * @param string $directory The directory the documents live in; created on the first write.
+     * @param string $directory The directory the documents live in; created by the first recall (which also checks, once per instance, that it is a writable directory) or write.
      *
      * @throws \InvalidArgumentException When $directory is empty — the paths would then be built
      *         under the filesystem root, which is never the corpus anyone meant.
@@ -76,6 +83,8 @@ final readonly class FilesystemCorpus implements Corpus, SearchCorpus
         if ($directory === '') {
             throw new \InvalidArgumentException('The corpus directory must not be empty');
         }
+
+        $this->probe = new \stdClass();
     }
 
     /**
@@ -94,6 +103,8 @@ final readonly class FilesystemCorpus implements Corpus, SearchCorpus
     #[\Override]
     public function recall(string $id, array $parameterNames): array
     {
+        $this->probeOnce();
+
         $values = [];
         $seeds = [];
 
@@ -194,6 +205,39 @@ final readonly class FilesystemCorpus implements Corpus, SearchCorpus
                 $this->write($id, $kept);
             },
         );
+    }
+
+    /**
+     * A passing property never writes, and a missing document reads as empty,
+     * so a corpus directory that can never be written stayed silent until the
+     * first falsification. The first recall checks it once — the directory is
+     * created if missing, nothing else is left behind — and throws on failure,
+     * which the runner reports as a `CorpusFailed` event; later recalls read
+     * as usual, so one broken corpus is one warning, not one per property.
+     *
+     * @throws \RuntimeException When the directory is not, or cannot become, a writable directory.
+     */
+    private function probeOnce(): void
+    {
+        if (isset($this->probe->done)) {
+            return;
+        }
+
+        $this->probe->done = true;
+
+        if (!is_dir($this->directory)) {
+            if (file_exists($this->directory)) {
+                throw new \RuntimeException(sprintf('Corpus directory "%s" is not a directory', $this->directory));
+            }
+
+            if (!@mkdir($this->directory, 0o777, recursive: true) && !is_dir($this->directory)) {
+                throw new \RuntimeException(sprintf('Corpus directory "%s" does not exist and cannot be created', $this->directory));
+            }
+        }
+
+        if (!is_writable($this->directory)) {
+            throw new \RuntimeException(sprintf('Corpus directory "%s" is not writable', $this->directory));
+        }
     }
 
     /**

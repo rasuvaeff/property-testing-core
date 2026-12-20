@@ -99,6 +99,9 @@ final readonly class FilesystemCorpus implements Corpus, SearchCorpus
      *
      * @param list<string> $parameterNames The property method's current parameters, in order.
      * @return list<CorpusEntry>
+     *
+     * @throws \RuntimeException On the first recall only, when the directory is not, or cannot
+     *         become, a writable directory.
      */
     #[\Override]
     public function recall(string $id, array $parameterNames): array

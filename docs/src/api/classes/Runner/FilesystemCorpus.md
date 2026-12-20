@@ -46,7 +46,7 @@ __construct(
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `$directory` | `string` | *required* | The directory the documents live in; created on the first write. |
+| `$directory` | `string` | *required* | The directory the documents live in; created by the first recall (which also checks, once per instance, that it is a writable directory) or write. |
 
 ## Methods
 
@@ -60,6 +60,11 @@ The usable entries recorded for $id, cheapest first (values before seeds,
 most recently recorded first within each kind).
 
 - `$parameterNames` — The property method's current parameters, in order.
+
+**Throws:**
+
+- `RuntimeException` — On the first recall only, when the directory is not, or cannot
+become, a writable directory.
 
 Unusable entries are silently skipped: a corrupt file, a foreign format
 version, a value the codec can no longer decode (renamed enum), a seed from

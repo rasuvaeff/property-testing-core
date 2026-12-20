@@ -87,6 +87,9 @@ final readonly class PropertyRunner
     /**
      * @param iterable<PropertyListener> $listeners Observers of the run's
      *   lifecycle events, notified in the given order.
+     *
+     * @throws \InvalidArgumentException When the property pins a phase set without
+     *   {@see Phase::Random} and declares no examples, so nothing would be checked.
      */
     public function run(
         PropertyDefinition $property,

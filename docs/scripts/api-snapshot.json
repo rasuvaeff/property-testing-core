@@ -3966,6 +3966,7 @@
             "Rasuvaeff\\PropertyTesting\\Event\\ExampleFinished",
             "Rasuvaeff\\PropertyTesting\\Event\\ExampleStarted",
             "Rasuvaeff\\PropertyTesting\\Event\\PropertyFinished",
+            "Rasuvaeff\\PropertyTesting\\Event\\PropertyNotExercised",
             "Rasuvaeff\\PropertyTesting\\Event\\PropertyStarted",
             "Rasuvaeff\\PropertyTesting\\Event\\RunDiscarded",
             "Rasuvaeff\\PropertyTesting\\Event\\RunFailed",
@@ -4038,6 +4039,59 @@
         "constants": [],
         "enumCases": [],
         "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Event/PropertyFinished.php#L17",
+        "implementedBy": []
+    },
+    {
+        "root": "core",
+        "rootVersion": "working tree",
+        "rootReference": null,
+        "class": "Rasuvaeff\\PropertyTesting\\Event\\PropertyNotExercised",
+        "kind": "class",
+        "isApi": true,
+        "isAbstract": false,
+        "isThrowable": false,
+        "summary": "The property finished green without checking anything: a phase set taken\nfrom `PROPERTY_PHASES` left out \\Rasuvaeff\\PropertyTesting\\Runner\\Phase::Random,\nthe property declares no examples, and no corpus entry was replayed. The\nresult stays `Passed` with zero checks — a suite-wide dial must not fail\nproperties it was never aimed at — and this event is emitted right before\nPropertyFinished so an adapter can count such properties and print\none summary line per test run.",
+        "description": "The engine prints nothing for it:\n\\Rasuvaeff\\PropertyTesting\\Runner\\DiagnosticLines::ofEvent() returns\nnull, because a line per property would repeat the same advice hundreds of\ntimes. A phase set the property pins itself is refused before the run\ninstead, so this event only ever describes the environment's choice.",
+        "deprecated": null,
+        "see": [],
+        "extensionTags": [],
+        "extends": null,
+        "implements": [
+            "Rasuvaeff\\PropertyTesting\\Event\\PropertyEvent"
+        ],
+        "attributes": [],
+        "constructorParams": [
+            {
+                "name": "propertyId",
+                "type": "string",
+                "description": "The property that checked nothing.",
+                "default": null,
+                "promoted": true,
+                "promotedVisibility": "public",
+                "readonly": true
+            },
+            {
+                "name": "reason",
+                "type": "string",
+                "description": "Why; currently always \\Rasuvaeff\\PropertyTesting\\Event\\REASON_NO_EXAMPLES.",
+                "default": null,
+                "promoted": true,
+                "promotedVisibility": "public",
+                "readonly": true
+            }
+        ],
+        "publicProperties": [],
+        "publicMethods": [],
+        "constants": [
+            {
+                "name": "REASON_NO_EXAMPLES",
+                "type": "string",
+                "summary": "The phase set excludes the random phase and the property has no examples.",
+                "value": "no-examples"
+            }
+        ],
+        "enumCases": [],
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Event/PropertyNotExercised.php#L24",
         "implementedBy": []
     },
     {
@@ -5640,7 +5694,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 662
+                "startLine": 659
             },
             {
                 "name": "nullable",
@@ -5663,7 +5717,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 696
+                "startLine": 693
             },
             {
                 "name": "map",
@@ -5693,7 +5747,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 714
+                "startLine": 711
             },
             {
                 "name": "flatMap",
@@ -5723,7 +5777,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 734
+                "startLine": 731
             },
             {
                 "name": "filter",
@@ -5753,7 +5807,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 749
+                "startLine": 746
             },
             {
                 "name": "draw",
@@ -5776,7 +5830,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 786
+                "startLine": 783
             },
             {
                 "name": "composite",
@@ -5799,7 +5853,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 824
+                "startLine": 821
             },
             {
                 "name": "note",
@@ -5829,7 +5883,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 850
+                "startLine": 847
             },
             {
                 "name": "tuple",
@@ -5852,7 +5906,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 862
+                "startLine": 859
             },
             {
                 "name": "pair",
@@ -5882,7 +5936,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 884
+                "startLine": 881
             },
             {
                 "name": "triple",
@@ -5919,7 +5973,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 907
+                "startLine": 904
             },
             {
                 "name": "anyOf",
@@ -5947,7 +6001,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 934
+                "startLine": 931
             },
             {
                 "name": "frequency",
@@ -5970,7 +6024,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 957
+                "startLine": 954
             },
             {
                 "name": "uuid",
@@ -5985,7 +6039,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 970
+                "startLine": 967
             },
             {
                 "name": "randomEngine",
@@ -6000,7 +6054,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1003
+                "startLine": 1000
             },
             {
                 "name": "randomizer",
@@ -6015,7 +6069,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1014
+                "startLine": 1011
             },
             {
                 "name": "datetime",
@@ -6045,7 +6099,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1026
+                "startLine": 1023
             },
             {
                 "name": "ipv4",
@@ -6060,7 +6114,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1037
+                "startLine": 1034
             },
             {
                 "name": "ipv6",
@@ -6075,7 +6129,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1066
+                "startLine": 1061
             },
             {
                 "name": "email",
@@ -6090,7 +6144,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1090
+                "startLine": 1083
             },
             {
                 "name": "url",
@@ -6105,7 +6159,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1114
+                "startLine": 1106
             },
             {
                 "name": "mixed",
@@ -6133,7 +6187,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1163
+                "startLine": 1154
             },
             {
                 "name": "json",
@@ -6156,7 +6210,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1216
+                "startLine": 1207
             },
             {
                 "name": "jsonString",
@@ -6179,7 +6233,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1242
+                "startLine": 1233
             },
             {
                 "name": "regex",
@@ -6209,7 +6263,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1278
+                "startLine": 1269
             },
             {
                 "name": "stringMatching",
@@ -6239,7 +6293,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1291
+                "startLine": 1282
             },
             {
                 "name": "commands",
@@ -6283,7 +6337,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1313
+                "startLine": 1304
             },
             {
                 "name": "rules",
@@ -6320,7 +6374,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1392
+                "startLine": 1383
             },
             {
                 "name": "sample",
@@ -6357,7 +6411,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1414
+                "startLine": 1405
             },
             {
                 "name": "sampleShrinks",
@@ -6394,7 +6448,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 1443
+                "startLine": 1434
             }
         ],
         "constants": [],
@@ -13334,7 +13388,7 @@
             {
                 "name": "directory",
                 "type": "string",
-                "description": "The directory the documents live in; created on the first write.",
+                "description": "The directory the documents live in; created by the first recall (which also checks, once per instance, that it is a writable directory) or write.",
                 "default": null,
                 "promoted": true,
                 "promotedVisibility": "private",
@@ -13365,7 +13419,12 @@
                 "returnType": "array",
                 "summary": "The usable entries recorded for $id, cheapest first (values before seeds,\nmost recently recorded first within each kind).",
                 "description": "Unusable entries are silently skipped: a corrupt file, a foreign format\nversion, a value the codec can no longer decode (renamed enum), a seed from\na superseded \\Rasuvaeff\\PropertyTesting\\Runner\\SEQUENCE_EPOCH, or a values entry whose argument names\nno longer match $parameterNames (the property's signature changed, so\nreplaying it would feed the body a different input).",
-                "throws": [],
+                "throws": [
+                    {
+                        "type": "\\RuntimeException",
+                        "description": "On the first recall only, when the directory is not, or cannot\nbecome, a writable directory."
+                    }
+                ],
                 "throwsInBody": false,
                 "inheritedFrom": null,
                 "see": [],
@@ -13373,7 +13432,7 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 95
+                "startLine": 107
             },
             {
                 "name": "remember",
@@ -13417,7 +13476,7 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 135
+                "startLine": 149
             },
             {
                 "name": "prune",
@@ -13454,7 +13513,7 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 164
+                "startLine": 178
             },
             {
                 "name": "recallTargets",
@@ -13486,7 +13545,7 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 241
+                "startLine": 288
             },
             {
                 "name": "rememberTargets",
@@ -13530,7 +13589,7 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 259
+                "startLine": 306
             }
         ],
         "constants": [
@@ -14149,6 +14208,15 @@
                 "promoted": true,
                 "promotedVisibility": "public",
                 "readonly": true
+            },
+            {
+                "name": "phasesFromEnvironment",
+                "type": "bool",
+                "description": "Whether $phases came from `PROPERTY_PHASES` rather than from\nthe property's own declaration; \\Rasuvaeff\\PropertyTesting\\Runner\\Environment::config() sets it. It decides what a\nphase set without \\Rasuvaeff\\PropertyTesting\\Runner\\Phase::Random means for a property with no examples: pinned by\nthe property it is a mistake, refused by \\Rasuvaeff\\PropertyTesting\\Runner\\PropertyRunner::run() before the run;\ndialled for the whole suite it is not, so the run passes with zero checks and emits\n\\Rasuvaeff\\PropertyTesting\\Event\\PropertyNotExercised.",
+                "default": "false",
+                "promoted": true,
+                "promotedVisibility": "public",
+                "readonly": true
             }
         ],
         "publicProperties": [
@@ -14187,7 +14255,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 187
+                "startLine": 194
             }
         ],
         "constants": [],
@@ -14402,18 +14470,23 @@
                 "returnType": "Rasuvaeff\\PropertyTesting\\Runner\\PropertyResult",
                 "summary": "",
                 "description": "",
-                "throws": [],
-                "throwsInBody": false,
+                "throws": [
+                    {
+                        "type": "\\InvalidArgumentException",
+                        "description": "When the property pins a phase set without\n\\Rasuvaeff\\PropertyTesting\\Runner\\Phase::Random and declares no examples, so nothing would be checked."
+                    }
+                ],
+                "throwsInBody": true,
                 "inheritedFrom": null,
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 90
+                "startLine": 94
             }
         ],
         "constants": [],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/PropertyRunner.php#L68",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/PropertyRunner.php#L69",
         "implementedBy": []
     },
     {

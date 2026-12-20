@@ -241,6 +241,7 @@ final class PropertyRunnerPhasesTest
 
         Assert::instanceOf($result, Passed::class);
         Assert::same($listener->ofType(PropertyNotExercised::class), []);
+        Assert::same(count($listener->ofType(ExampleStarted::class)), 1);
     }
 
     public function aCorpusReplayCountsAsExercisingAnEnvironmentRestrictedProperty(): void

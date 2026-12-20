@@ -93,6 +93,12 @@ final readonly class PropertyConfig
      *        default) performs no search; a property that targets nothing is unaffected either
      *        way. Search runs are checks like any other — a failing one falsifies the property —
      *        and count toward the same discard and time budgets.
+     * @param bool $phasesFromEnvironment Whether $phases came from `PROPERTY_PHASES` rather than from
+     *        the property's own declaration; {@see Environment::config()} sets it. It decides what a
+     *        phase set without {@see Phase::Random} means for a property with no examples: pinned by
+     *        the property it is a mistake, refused by {@see PropertyRunner::run()} before the run;
+     *        dialled for the whole suite it is not, so the run passes with zero checks and emits
+     *        {@see \Rasuvaeff\PropertyTesting\Event\PropertyNotExercised}.
      */
     public function __construct(
         public int $runs = 100,
@@ -111,6 +117,7 @@ final readonly class PropertyConfig
         public int $exhaustiveBudget = 10_000,
         public int $flakyReplays = 2,
         public int $searchRuns = 0,
+        public bool $phasesFromEnvironment = false,
     ) {
         if ($runs < 1) {
             throw new \InvalidArgumentException('Runs must be greater than or equal to 1');

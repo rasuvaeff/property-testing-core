@@ -31,6 +31,7 @@ until now meant deleting the corpus directory, and so losing the corpus.
 | A set without `Phase::Shrink` | Exactly `ShrinkMode::Off` — one behaviour, one implementation, and the stricter of the two knobs always wins |
 | `Phase::Corpus` | Gates corpus **replay** only. Both it and `PropertyDefinition::$replayRegressions` must allow the replay, and neither stops a fresh falsification from being recorded: storing is not a stage |
 | A set without `Phase::Random` and without `Phase::Examples` | `InvalidArgumentException`: corpus replay and shrinking only revisit what a checking phase found, and on their own used to pass having checked nothing |
+| A set without `Phase::Random` on a property with no examples | Pinned by the property: `InvalidArgumentException` naming it, from `PropertyRunner::run()` before the run. From `PROPERTY_PHASES` (`PropertyConfig::$phasesFromEnvironment`, set by `Environment::config()`): `Passed` with zero checks and a `PropertyNotExercised` event — see below |
 | A set without `Phase::Random` | Nothing is generated: `attempts: 0`, `checks: 0`, and `Passed` once the enabled earlier phases pass |
 | A phase set holding anything but a `Phase` | `InvalidArgumentException`: an unrecognised stage would simply not run, and the property would report green having checked nothing |
 
@@ -42,6 +43,30 @@ and failing on that would make the fast gate unusable on any property that has
 one. `Passed` is the result of the phases that did run, not a shortcut around
 them: a pinned example or a corpus entry that fails still reports
 `ExampleFailed` or `RegressionFailed`, exactly as it would in a full run.
+
+## Who chose the phase set
+
+A property with no examples and a phase set without `Phase::Random` checks
+nothing unless a corpus entry happens to replay. What that means depends on
+where the set came from:
+
+- **The property pinned it** (`#[Property(phases: ...)]`, `->phases(...)`, or a
+  `PropertyConfig` built directly): that is a mistake in the property, so
+  `PropertyRunner::run()` throws `InvalidArgumentException` naming it before
+  anything runs.
+- **`PROPERTY_PHASES` chose it** for the whole suite, e.g.
+  `PROPERTY_PHASES=examples` as a fast gate: properties without examples are
+  not wrong, they are simply out of scope. The run stays `Passed` with zero
+  checks and the runner emits `Event\PropertyNotExercised(propertyId, reason)`
+  right before `PropertyFinished`. The engine prints nothing for it
+  (`DiagnosticLines::ofEvent()` returns null); an adapter counts the events and
+  prints one summary line per test run, such as "12 properties not exercised:
+  PROPERTY_PHASES excludes random and they have no examples".
+
+`Environment::config()` records the source in
+`PropertyConfig::$phasesFromEnvironment`; a caller building `PropertyConfig`
+itself can pass `phasesFromEnvironment: true` when its phase set is a suite
+dial of its own.
 
 ## Where to set it
 

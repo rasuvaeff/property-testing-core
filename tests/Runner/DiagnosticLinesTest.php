@@ -6,6 +6,7 @@ namespace Rasuvaeff\PropertyTesting\Tests\Runner;
 
 use Rasuvaeff\PropertyTesting\Event\CorpusFailed;
 use Rasuvaeff\PropertyTesting\Event\CorpusReplayInconclusive;
+use Rasuvaeff\PropertyTesting\Event\PropertyNotExercised;
 use Rasuvaeff\PropertyTesting\Event\RunPassed;
 use Rasuvaeff\PropertyTesting\GaveUpException;
 use Rasuvaeff\PropertyTesting\Runner\DiagnosticLevel;
@@ -78,6 +79,7 @@ final class DiagnosticLinesTest
 
     public function anyOtherEventSaysNothing(): void
     {
+        Assert::null(DiagnosticLines::ofEvent('p', new PropertyNotExercised('C::p', PropertyNotExercised::REASON_NO_EXAMPLES)));
         Assert::null(DiagnosticLines::ofEvent('p', new RunPassed('C::p', 1, [], [], [], 0)));
     }
 

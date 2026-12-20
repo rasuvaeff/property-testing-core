@@ -18,6 +18,7 @@ use Rasuvaeff\PropertyTesting\Event\ExampleFinished;
 use Rasuvaeff\PropertyTesting\Event\ExampleStarted;
 use Rasuvaeff\PropertyTesting\Event\PropertyEvent;
 use Rasuvaeff\PropertyTesting\Event\PropertyFinished;
+use Rasuvaeff\PropertyTesting\Event\PropertyNotExercised;
 use Rasuvaeff\PropertyTesting\Event\PropertyStarted;
 use Rasuvaeff\PropertyTesting\Event\RunDiscarded;
 use Rasuvaeff\PropertyTesting\Event\RunFailed;
@@ -86,6 +87,9 @@ final readonly class PropertyRunner
     /**
      * @param iterable<PropertyListener> $listeners Observers of the run's
      *   lifecycle events, notified in the given order.
+     *
+     * @throws \InvalidArgumentException When the property pins a phase set without
+     *   {@see Phase::Random} and declares no examples, so nothing would be checked.
      */
     public function run(
         PropertyDefinition $property,
@@ -96,6 +100,18 @@ final readonly class PropertyRunner
         $listeners = array_values(is_array($listeners) ? $listeners : iterator_to_array($listeners, preserve_keys: false));
 
         $config = $property->config;
+
+        // A property that pins a phase set without the random phase and
+        // declares no examples can only ever check a corpus entry, which
+        // usually does not exist: it would pass having run nothing. Refused
+        // up front, before any listener hears a start.
+        if (!$config->phasesFromEnvironment && $property->examples === [] && !$config->runs(Phase::Random)) {
+            throw new \InvalidArgumentException(sprintf(
+                'Property "%s" runs without Phase::Random but declares no examples; nothing would be checked',
+                $property->id,
+            ));
+        }
+
         $runs = $config->runs;
         $maxDiscards = $this->maxDiscards($config->maxDiscards, $runs);
         $maxSkips = $this->maxSkips($config->maxDiscards, $runs);
@@ -122,6 +138,7 @@ final readonly class PropertyRunner
         $this->emit($listeners, new PropertyStarted($property->id, $seed, $runs));
 
         $discardedExamples = 0;
+        $replayedCorpus = false;
 
         if ($config->runs(Phase::Examples)) {
             $examples = $this->runExamples($property, $executor, $seed, $listeners);
@@ -152,6 +169,8 @@ final readonly class PropertyRunner
             }
 
             foreach ($recalled as $entry) {
+                $replayedCorpus = true;
+
                 if ($entry->isValues()) {
                     $this->emit($listeners, new CorpusReplayed($property->id, isValues: true, arguments: $entry->arguments, seed: $entry->seed));
                     $replay = $this->replayRegression($property, $executor, $entry->arguments, $entry->seed);
@@ -228,6 +247,10 @@ final readonly class PropertyRunner
         // rather than assessed against an empty denominator.
         if (!$config->runs(Phase::Random)) {
             Classify::flushRequirements();
+
+            if ($property->examples === [] && !$replayedCorpus) {
+                $this->emit($listeners, new PropertyNotExercised($property->id, PropertyNotExercised::REASON_NO_EXAMPLES));
+            }
 
             // coverageAssessed: false — the requirements were dropped a few
             // lines up, not judged, and the report must not claim otherwise.

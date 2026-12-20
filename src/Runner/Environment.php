@@ -167,6 +167,7 @@ final readonly class Environment
             exhaustiveBudget: $exhaustiveBudget,
             flakyReplays: $flakyReplays,
             searchRuns: $this->searchRuns ?? $searchRuns,
+            phasesFromEnvironment: $this->phases !== null,
         );
     }
 }

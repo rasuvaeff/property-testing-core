@@ -277,7 +277,7 @@ final class PropertyRunnerDistributionTest
                 name: 'property',
                 generators: ['value' => Gen::intBetween(0, 10_000)],
                 parameterNames: ['value'],
-                config: new PropertyConfig(runs: 50, seed: 42, phases: [Phase::Examples, Phase::Corpus]),
+                config: new PropertyConfig(runs: 50, seed: 42, phases: [Phase::Examples, Phase::Corpus], phasesFromEnvironment: true),
             ),
             new CallableTrialExecutor(static function (int $value): void {
                 Classify::label('never recorded');

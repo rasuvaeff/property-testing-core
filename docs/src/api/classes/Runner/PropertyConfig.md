@@ -36,6 +36,7 @@ __construct(
     int $exhaustiveBudget = 10000,
     int $flakyReplays = 2,
     int $searchRuns = 0,
+    bool $phasesFromEnvironment = false,
 )
 ```
 
@@ -57,6 +58,7 @@ __construct(
 | `$exhaustiveBudget` | `int` | `10000` | The largest domain $exhaustive will enumerate; above it the phase samples. At least 1. |
 | `$flakyReplays` | `int` | `2` | How many times the minimised counterexample is re-executed after a falsification to tell a real counterexample from nondeterminism in the body or the code under test. A replay that passes marks the counterexample flaky ([`CounterExample`](/api/classes/CounterExample)::$flaky); 0 disables the check. Charged to wall clock only, never to $runs. |
 | `$searchRuns` | `int` | `0` | How many bodies the targeted search may execute after the random phase when the body reports a [`Target`](/api/classes/Target): the best-scoring inputs are mutated one parameter at a time and kept when they score better. 0 (the default) performs no search; a property that targets nothing is unaffected either way. Search runs are checks like any other — a failing one falsifies the property — and count toward the same discard and time budgets. |
+| `$phasesFromEnvironment` | `bool` | `false` | Whether $phases came from `PROPERTY_PHASES` rather than from the property's own declaration; [`Runner\Environment`](/api/classes/Runner/Environment)::config() sets it. It decides what a phase set without [`Runner\Phase`](/api/classes/Runner/Phase)::Random means for a property with no examples: pinned by the property it is a mistake, refused by [`Runner\PropertyRunner`](/api/classes/Runner/PropertyRunner)::run() before the run; dialled for the whole suite it is not, so the run passes with zero checks and emits [`Event\PropertyNotExercised`](/api/classes/Event/PropertyNotExercised). |
 
 ## Properties
 

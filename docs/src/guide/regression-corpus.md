@@ -20,6 +20,13 @@ adapters print it as a `replay inconclusive` warning). Failing the property
 there used to turn one machine's flake into a red that every machine sharing
 the corpus saw on every run.
 
+`FilesystemCorpus` checks its directory once per instance, on the first
+recall: a missing directory is created (nothing else is left behind), and a
+path that is a regular file, cannot be created or is not writable raises a
+`CorpusFailed` (operation `recall`) for that first property only. A passing
+property never writes, so such a corpus used to stay silent until the first
+falsification. The property's outcome does not change.
+
 A failure is recorded in one of two ways:
 
 | Entry | When | Replay | Reported as |

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.10.0 — 2026-12-20
+
+- A property that pins a phase set without `Phase::Random` and declares no examples is refused by `PropertyRunner::run()` with an `InvalidArgumentException` naming it, before the run; it used to pass having checked nothing (#222).
+- The same situation caused by `PROPERTY_PHASES` stays `Passed` with zero checks and emits the new `Event\PropertyNotExercised(propertyId, reason)` so adapters can print one summary line per test run; `DiagnosticLines::ofEvent()` returns null for it. The source is carried by the new optional `PropertyConfig::$phasesFromEnvironment` (default `false`), set by `Environment::config()`.
+- `FilesystemCorpus` probes its directory once per instance on the first recall: a regular file, an uncreatable path or a read-only directory is reported as `CorpusFailed` (operation `recall`) instead of staying silent until the first falsification. The outcome is unchanged.
+
 ## 1.9.0 — 2026-12-20
 
 Minor, not patch: some properties that used to pass now fail or warn, because they had checked nothing (#218, #219, #220).

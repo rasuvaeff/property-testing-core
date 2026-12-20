@@ -9,7 +9,7 @@ description: "A Corpus in Redis, so one falsification is replayed everywhere."
 
 `Rasuvaeff\PropertyTesting\Runner\RedisCorpus`
 
-**Class** — **Package:** [property-testing-core](https://github.com/rasuvaeff/property-testing-core) — [Source](https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/RedisCorpus.php#L46) — **Version:** working tree
+**Class** — **Package:** [property-testing-core](https://github.com/rasuvaeff/property-testing-core) — [Source](https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/RedisCorpus.php#L47) — **Version:** working tree
 
 **Implements:** [`Runner\Corpus`](/api/classes/Runner/Corpus), [`Runner\SearchCorpus`](/api/classes/Runner/SearchCorpus)
 
@@ -37,10 +37,11 @@ it into a suite:
   falsified a property. That is the same warning the directory carries, with
   a wider audience;
 - **writes are optimistic, not locked.** A write re-reads and retries when
-  another writer got there first (`Runner\MAX_ATTEMPTS` times), then gives up
-  silently. A corpus is memory, not a ledger: losing one entry to a storm of
-  concurrent writers costs a replay, while throwing would fail a test run
-  that had already passed.
+  another writer got there first (`Runner\MAX_ATTEMPTS` times), then throws.
+  The runner turns the throw into a `CorpusFailed` event, never a failed
+  property: losing one entry to a storm of concurrent writers costs a
+  replay, and the warning says it happened instead of a `CorpusStored`
+  announcing a document that is not there.
 
 ## Constants
 
@@ -103,6 +104,11 @@ its minimised arguments over the bare seed.
 - `$counterExample` — The failure to record.
 - `$parameterNames` — The property's current parameters, in order.
 
+**Throws:**
+
+- `RuntimeException` — When every compare-and-set attempt loses the race, or the key holds
+another format version's document.
+
 ### prune()
 
 ```php
@@ -119,7 +125,8 @@ and the entry has served its purpose.
 
 **Throws:**
 
-- `RuntimeException` — When the entry cannot be re-encoded to the key that identifies it.
+- `RuntimeException` — When the entry cannot be re-encoded to the key that identifies it, every
+compare-and-set attempt loses the race, or the key holds another format version's document.
 
 ### recallTargets()
 
@@ -149,4 +156,8 @@ no compare-and-set is needed; an empty pool removes the key.
 - `$id` — The property id.
 - `$targets` — The pool, by label.
 - `$parameterNames` — The property method's current parameters, in order.
+
+**Throws:**
+
+- `RuntimeException` — When every compare-and-set attempt loses the race.
 

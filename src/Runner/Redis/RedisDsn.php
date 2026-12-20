@@ -119,7 +119,7 @@ final readonly class RedisDsn
             // reinterpretation this class refuses everywhere else.
             throw new \InvalidArgumentException(sprintf(
                 'PROPERTY_DB="%s" has a #fragment, which a Redis DSN does not carry',
-                $dsn,
+                self::shown($dsn),
             ));
         }
 
@@ -130,7 +130,7 @@ final readonly class RedisDsn
             // above, so whatever reaches here carries no userinfo.
             throw new \InvalidArgumentException(sprintf(
                 'PROPERTY_DB="%s" is not a usable Redis DSN; expected redis://host[:port][/db][?prefix=key-prefix]',
-                $dsn,
+                self::shown($dsn),
             ));
         }
 
@@ -139,7 +139,7 @@ final readonly class RedisDsn
             $host = substr($host, 1, -1);
 
             if ($host === '') {
-                throw new \InvalidArgumentException(sprintf('PROPERTY_DB="%s" is not a usable Redis DSN; the IPv6 host is empty', $dsn));
+                throw new \InvalidArgumentException(sprintf('PROPERTY_DB="%s" is not a usable Redis DSN; the IPv6 host is empty', self::shown($dsn)));
             }
         }
 
@@ -152,7 +152,7 @@ final readonly class RedisDsn
             if (preg_match('/^\d+\z/', $path) !== 1) {
                 throw new \InvalidArgumentException(sprintf(
                     'PROPERTY_DB="%s" has a path that is not a database index; the key prefix goes in the query: redis://host[:port][/db]?prefix=%s',
-                    $dsn,
+                    self::shown($dsn),
                     $path,
                 ));
             }
@@ -169,7 +169,7 @@ final readonly class RedisDsn
                     str_starts_with($path, '0')
                         ? 'PROPERTY_DB="%1$s" has a database index with a leading zero; write it as %2$s'
                         : 'PROPERTY_DB="%1$s" has a database index outside the supported integer range',
-                    $dsn,
+                    self::shown($dsn),
                     (string) $parsedDatabase,
                 ));
             }
@@ -179,7 +179,7 @@ final readonly class RedisDsn
         }
 
         if ($port !== null && ($port < 1 || $port > 65535)) {
-            throw new \InvalidArgumentException(sprintf('PROPERTY_DB="%s" has a port outside 1..65535', $dsn));
+            throw new \InvalidArgumentException(sprintf('PROPERTY_DB="%s" has a port outside 1..65535', self::shown($dsn)));
         }
 
         $query = [];
@@ -198,7 +198,7 @@ final readonly class RedisDsn
             // array-valued timeout already throws.
             throw new \InvalidArgumentException(sprintf(
                 'PROPERTY_DB="%s" has a prefix that is not a single value; write it as ?prefix=key-prefix',
-                $dsn,
+                self::shown($dsn),
             ));
         }
 
@@ -206,7 +206,7 @@ final readonly class RedisDsn
             if (!in_array($parameter, ['prefix', 'timeout'], strict: true)) {
                 throw new \InvalidArgumentException(sprintf(
                     'PROPERTY_DB="%s" has an unknown query parameter "%s"; only prefix= and timeout= are understood',
-                    $dsn,
+                    self::shown($dsn),
                     (string) $parameter,
                 ));
             }
@@ -230,15 +230,26 @@ final readonly class RedisDsn
     private static function parseTimeout(mixed $value, string $dsn): float
     {
         if (!is_string($value) || preg_match('/^(?:\d+(?:\.\d*)?|\.\d+)\z/', $value) !== 1) {
-            throw new \InvalidArgumentException(sprintf('PROPERTY_DB="%s" has an invalid timeout; expected a positive number of seconds', $dsn));
+            throw new \InvalidArgumentException(sprintf('PROPERTY_DB="%s" has an invalid timeout; expected a positive number of seconds', self::shown($dsn)));
         }
 
         $timeout = (float) $value;
 
         if (!is_finite($timeout) || $timeout <= 0.0) {
-            throw new \InvalidArgumentException(sprintf('PROPERTY_DB="%s" has an invalid timeout; expected a positive number of seconds', $dsn));
+            throw new \InvalidArgumentException(sprintf('PROPERTY_DB="%s" has an invalid timeout; expected a positive number of seconds', self::shown($dsn)));
         }
 
         return $timeout;
+    }
+
+    /**
+     * The DSN as an error message may quote it: scheme, host, port and
+     * database, never the query or fragment. A query value can be anything an
+     * operator typed there — a password included — and the message goes to
+     * the CI log. Userinfo never gets this far: it is refused unquoted.
+     */
+    private static function shown(string $dsn): string
+    {
+        return (string) preg_replace('~[?#].*\z~s', '', $dsn);
     }
 }

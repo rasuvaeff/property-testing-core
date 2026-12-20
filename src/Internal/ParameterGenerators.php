@@ -85,7 +85,7 @@ final class ParameterGenerators
      *
      * @return ArbitraryInterface<array<string, mixed>>
      */
-    public static function forConstructor(string $class, array $overrides, int $maxDepth, array $chain): ArbitraryInterface
+    public static function forConstructor(string $class, array $overrides, int $maxDepth, array $chain, bool $skipInvalid = false): ArbitraryInterface
     {
         $reflection = new \ReflectionClass($class);
 
@@ -110,7 +110,7 @@ final class ParameterGenerators
             return Gen::constant($arguments);
         }
 
-        return Gen::record(self::forSignature($constructor, $class, $overrides, $maxDepth, $chain));
+        return Gen::record(self::forSignature($constructor, $class, $overrides, $maxDepth, $chain, skipInvalid: $skipInvalid));
     }
 
     /**
@@ -132,6 +132,7 @@ final class ParameterGenerators
         int $maxDepth,
         array $chain,
         bool $derive = true,
+        bool $skipInvalid = false,
     ): array {
         $documented = DocblockTypes::of($function);
         $resolveClass = self::classResolver($function);
@@ -183,7 +184,7 @@ final class ParameterGenerators
                 ));
             }
 
-            $shape[$name] = self::generatorFor($subject, $parameter, $documented[$name] ?? null, $maxDepth, $chain, $resolveClass);
+            $shape[$name] = self::generatorFor($subject, $parameter, $documented[$name] ?? null, $maxDepth, $chain, $resolveClass, $skipInvalid);
         }
 
         return $shape;
@@ -337,8 +338,9 @@ final class ParameterGenerators
         int $maxDepth,
         array $chain,
         Closure $resolveClass,
+        bool $skipInvalid,
     ): ArbitraryInterface {
-        $forClass = static function (string $type) use ($maxDepth, $chain): ArbitraryInterface {
+        $forClass = static function (string $type) use ($maxDepth, $chain, $skipInvalid): ArbitraryInterface {
             if (in_array($type, $chain, strict: true)) {
                 throw new \InvalidArgumentException(sprintf(
                     'Cannot generate %s: it is reachable from itself (%s); pass an override to break the cycle',
@@ -362,14 +364,33 @@ final class ParameterGenerators
             }
 
             /** @var class-string $type */
-            return Gen::map(
-                self::forConstructor($type, [], $maxDepth - 1, [...$chain, $type]),
-                // Reflection rather than `new $type(...)`: the arguments are
-                // keyed by parameter name, which reflection applies as named
-                // arguments, and a dynamic class-string is something static
-                // analysis can follow here and cannot there.
-                static fn(array $arguments): object => (new \ReflectionClass($type))->newInstance(...$arguments),
-            );
+            // Reflection rather than `new $type(...)`: the arguments are keyed
+            // by parameter name, which reflection applies as named arguments,
+            // and a dynamic class-string is something static analysis can
+            // follow here and cannot there.
+            $instantiate = static fn(array $arguments): object => (new \ReflectionClass($type))->newInstance(...$arguments);
+            $arguments = self::forConstructor($type, [], $maxDepth - 1, [...$chain, $type], $skipInvalid);
+
+            // skipInvalid reaches every level: a nested value object whose
+            // constructor refuses a draw is redrawn like the outer one, not
+            // left to escape as a generation error.
+            if ($skipInvalid) {
+                $arguments = Gen::filter(
+                    $arguments,
+                    /** @param array<string, mixed> $values */
+                    static function (array $values) use ($instantiate): bool {
+                        try {
+                            $instantiate($values);
+
+                            return true;
+                        } catch (\Exception) {
+                            return false;
+                        }
+                    },
+                );
+            }
+
+            return Gen::map($arguments, $instantiate);
         };
 
         $native = $parameter->getType();

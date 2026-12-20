@@ -103,14 +103,19 @@ $definition = new PropertyDefinition(
         shrinkBudgetMs: null,   // wall-clock budget of the descent; implies ShrinkMode::Bounded
                                 // all three ms limits: 1 .. intdiv(PHP_INT_MAX, 2_000_000); above that
                                 // the ns conversion overflows, so the value is REJECTED
-        phases: null,           // list<Phase>; null -> Phase::all(); [] throws
+        phases: null,           // list<Phase>; null -> Phase::all(); [] throws; a set without Random AND
+                                // without Examples throws (nothing would be checked)
         derandomize: false,     // true -> an unset seed is derived from the property id
         edgeCases: EdgeCases::Mixin, // None -> no numeric/string boundary bias; the roll is still consumed,
                                      // so the two modes stay aligned on the same seed
                                 // (explicit seed still wins; seed->values mapping unchanged)
         exhaustive: false,      // true -> walk the WHOLE parameter product when every generator is
                                 // Enumerable and the product <= exhaustiveBudget; runs ignored, seed-independent
-                                // walk (draws stay seeded); otherwise samples and the report says why
+                                // walk (draws stay seeded); otherwise samples and the report says why.
+                                // The implicit discard cap does not apply to the walk (explicit maxDiscards
+                                // does); a walk with ZERO checks -> GenerationFailed; cover() over zero checks
+                                // is unmet; no parameters -> not walked, samples `runs` times.
+                                // RunStatistics: domainSize = inputs walked, declaredDomainSize = declared
         exhaustiveBudget: 10_000,
         flakyReplays: 2,        // re-executions of the minimised counterexample; one that passes marks it
                                 // flaky (CounterExample::isFlaky()); 0 disables; no events, wall clock only
@@ -207,7 +212,13 @@ Adapter helpers (`Runner\`), so adapters print the same bytes:
 `DiagnosticLines::of(string $name, RunStatistics): list<DiagnosticLine>` (`$level`:
 `DiagnosticLevel::Info|Warning`, `$text`) in this order: discard warning (> 90% of attempts),
 discarded-examples warning, distribution, one line per tabulate() table, exhaustive,
-search. Shares round half up on the exact ratio (23/40 -> 58%).
+search. Shares round half up on the exact ratio (23/40 -> 58%). A walk shorter than the declared
+domain (a filter) is a warning. The cover() gate and the report share one formula,
+`count * 100 / checks` (57/100 meets 57.0).
+`DiagnosticLines::ofEvent(string $name, PropertyEvent): ?DiagnosticLine` + `DiagnosticListener(Closure(DiagnosticLine): void $sink)`
+= the ALWAYS-ON warnings (register without PROPERTY_VERBOSE): `corpus unavailable (<op>): <reason>`
+for CorpusFailed, `replay inconclusive for corpus seed N (<Result>); the entry is kept` for
+CorpusReplayInconclusive; swallows its own and the sink's errors.
 `TraceListener(Closure(string): void $sink)` = the PROPERTY_VERBOSE trace (attempt
 arguments, attempt draws, target improvements, accepted shrink steps); swallows its own and
 the sink's errors. `ValueRenderer::renderArguments(array)` = `name=value, name=value`.
@@ -242,11 +253,13 @@ interface Corpus {
 new FilesystemCorpus('/path/to/dir');   // 2.8-compatible JSON storage; '' throws InvalidArgumentException.
 // A write it cannot complete (lock file is a symlink, temp path occupied, full disk, failed
 // rename, document of a foreign FORMAT_VERSION) THROWS RuntimeException -> the runner emits
-// CorpusFailed and drops the corpus for the run; CorpusStored only after a confirmed write.
+// CorpusFailed and drops the corpus for the run (a failed prune keeps it); CorpusStored only after
+// a confirmed write. A seed replay ending in neither Passed nor Falsified (gave up, budget, coverage,
+// deadline) is INCONCLUSIVE: entry kept, property continues, CorpusReplayInconclusive emitted.
 new RedisCorpus(new PhpRedisCorpusClient($redis));  // same document, shared between CI and developers
 new RedisCorpus(new PredisCorpusClient($client), prefix: 'suite:', maxValues: 8, maxSeeds: 2);
-// CorpusClient is the seam (get + compareAndSet); RedisCorpus writes optimistically and gives up
-// quietly after RedisCorpus::MAX_ATTEMPTS — a corpus is memory, not a ledger. Byte-identical
+// CorpusClient is the seam (get + compareAndSet); RedisCorpus writes optimistically and THROWS
+// after RedisCorpus::MAX_ATTEMPTS lost races or over a foreign-format document -> CorpusFailed. Byte-identical
 // document to FilesystemCorpus, so moving between backends is a copy.
 CorpusFactory::fromDsn(EnvironmentOverrides::string(getenv('PROPERTY_DB')) ?? '/tmp/corpus'); // memoized per value
 CorpusFactory::fromDsn('redis://redis:6379/2?prefix=suite-a:'); // RedisCorpus; rediss:// = TLS;
@@ -288,6 +301,7 @@ new best on a `Target` label, in either phase),
 `CorpusReplayed/CorpusPruned/CorpusStored/CorpusFailed` (the corpus threw — a server down, a
 filesystem write that could not complete, a search document that could not be read/written;
 property continues without it; `CorpusStored` only after a confirmed write),
+`CorpusReplayInconclusive(propertyId, seed, result)` (a seed replay that neither passed nor failed),
 `PropertyFinished(propertyId, ?failure, ?distribution, ?search)` — `search` is a `SearchReport`
 (`evaluations`, `targets: array<string, TargetOutcome{label, direction, ?best, improvements, recalled}>`,
 `toArray()`), null unless the body targeted something; also on `RunStatistics::$search`.
@@ -421,7 +435,8 @@ Gen::forClass(string $class, array $overrides = [], bool $skipInvalid = false, i
 // cases throws naming the enum.
 // A constructor that rejects a value throws by default (the generator does not match the domain);
 // skipInvalid: true discards and redraws through Gen::filter (100 attempts -> GenerationExhaustedException),
-// discarding Exceptions only, never Errors. Shrinks through the arguments, rebuilding the instance.
+// discarding Exceptions only, never Errors — at every level, nested class-typed parameters included.
+// Shrinks through the arguments, rebuilding the instance.
 Gen::forParameters(\ReflectionFunctionAbstract $function, array $overrides = [], int $maxDepth = 3, bool $derive = true)
 // NOT an arbitrary — returns array<string, ArbitraryInterface> for the function's parameters, by
 // name in signature order. The forClass rules applied to any method or closure: per parameter,

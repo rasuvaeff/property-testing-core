@@ -28,6 +28,7 @@ Framework-agnostic **движок** property-based тестирования дл
 | [`rasuvaeff/property-testing-phpunit`](https://github.com/rasuvaeff/property-testing-phpunit) | Вы тестируете с PHPUnit — trait `PropertyTesting` с fluent-API `forAll()->check()` |
 | [`rasuvaeff/property-testing-openapi`](https://github.com/rasuvaeff/property-testing-openapi) | Есть OpenAPI-документ и нужны property-based contract-тесты для API за ним: сгенерированные valid/negative запросы, suite операций и pre-transport оракулы валидности поверх [`rasuvaeff/openapi-contract`](https://github.com/rasuvaeff/openapi-contract) |
 | [`rasuvaeff/property-testing-names`](https://github.com/rasuvaeff/property-testing-names) | На входе люди: формы, профили, авторизация, валидаторы, отчёты — `Names::first()`/`last()`/`middle()` берут отдельные части независимо, `full()`/`person()` держат все части согласованными по одному полу; встроенные наборы `en` и `ru`, shrink к самой короткой записи |
+| [`rasuvaeff/property-testing-sim`](https://github.com/rasuvaeff/property-testing-sim) | Вы тестируете код, который говорит с ненадёжным миром — ретраи, outbox, ключи идемпотентности, lease: детерминированная симуляция потерянных ответов, сбоев после записи и повторных эффектов на тех же seed и shrink |
 
 > **Внимание:** пакет объявляет `conflict` с замороженным
 > `rasuvaeff/property-testing` (2.x) — оба поставляют классы в namespace
@@ -175,7 +176,8 @@ shrinker'а (принятые и отвергнутые); `shrink step(s)` — �
 |---|---|
 | `Environment::fromVariables($variables)` | Разбирает значения `PROPERTY_*`, которые адаптер прочитал через `getenv()` (`Environment::VARIABLES` перечисляет их в порядке разбора), и отклоняет невалидное, называя переменную. `->config(...)` принимает собственные настройки property с параметрами и умолчаниями `PropertyConfig` и применяет приоритет: окружение крутит сьют (`runs`, `phases`, `derandomize`, `edgeCases`, `exhaustive`, `searchRuns`), код пинит property (`seed`, `path`). `->verbose` и `->db` — переключатель трассы и DSN корпуса |
 | `RunStatistics::of($result)` | Статистика, которую несёт результат (`Passed`, `GaveUp`, `CoverageFailed`, `TimeBudgetExceeded`), или null |
-| `DiagnosticLines::of($name, $statistics)` | Строки для печати после прогона в фиксированном порядке, у каждой `DiagnosticLevel` (`Info` или `Warning`): предупреждение об избытке discard'ов, предупреждение об отброшенных примерах, распределение, по строке на таблицу `tabulate()`, что сделал exhaustive-режим, отчёт поиска |
+| `DiagnosticLines::of($name, $statistics)` | Строки для печати после прогона в фиксированном порядке, у каждой `DiagnosticLevel` (`Info` или `Warning`): предупреждение об избытке discard'ов, предупреждение об отброшенных примерах, распределение, по строке на таблицу `tabulate()`, что сделал exhaustive-режим (предупреждение, если фильтр оставил меньше входов, чем объявил домен), отчёт поиска |
+| `DiagnosticLines::ofEvent($name, $event)` / `DiagnosticListener($sink)` | Всегда включённые предупреждения, по строке на событие: `corpus unavailable (<операция>): <причина>` для `CorpusFailed`, `replay inconclusive for corpus seed N` для `CorpusReplayInconclusive`. `DiagnosticListener` с приёмником `Closure(DiagnosticLine): void` регистрируется **без** `PROPERTY_VERBOSE` — отказ корпуса раньше молчал; свои ошибки и ошибки приёмника глотает |
 | `TraceListener($sink)` | Трасса `PROPERTY_VERBOSE` как listener: по строке на аргументы попытки, на её draw'ы, на улучшение цели и на принятый шаг сжатия, передаётся в `Closure(string): void`; свои ошибки и ошибки приёмника глотает |
 | `FailOnTrialExecutor` | PHP-диагностики как падающие прогоны (см. выше) |
 | `ValueRenderer::renderArguments($arguments)` | `name=value, name=value` — форма, в которой аргументы печатает каждое сообщение |
@@ -328,7 +330,7 @@ harness может написать `catch (PropertyTestingException $e)` для
 | `Gen::commands($initialModel, $commandGenerators, $minLength, $maxLength)` | `CommandSequenceArbitrary`, валидные последовательности команд для stateful-тестирования | сбрасывает блоки команд, затем упрощает каждую |
 | `Gen::rules($machine, $minLength, $maxLength)` | `RuleSequence` над классом rule-машины (методы `#[Rule]`/`#[Precondition]`/`#[Invariant]`) — см. [Rule-машины](#rule-машины-genrules) | как `commands`: сбрасывает шаги, затем упрощает аргументы каждого |
 | `Gen::swarm($arbitrary)` | `SwarmArbitrary`, swarm-тестирование: каждый случай видит лишь непустое подмножество вариантов обёрнутого генератора выбора (`oneOf`, `elements`, `frequency`, `commands`, `rules`) | внутри подмножества, из которого случай получился, — обратно до полного алфавита не расширяется |
-| `Gen::forClass($class, $overrides)` | `ClassArbitrary`, экземпляры по тому, что объявляет конструктор (enum, `DateTimeImmutable`, `Random\Engine` и `Random\Randomizer` без overrides — это `enum()`, `datetime()`, `randomEngine()`, `randomizer()`, как и для параметра): атрибут [`#[Generate]`](#генераторы-на-параметре-generate) на параметре, затем psalm-тип из докблока, если он есть (`int<0, 100>`, `float<0.0, 1.0>`, `array-key`, `scalar`, `non-empty-string`, `numeric-string`, `lowercase-string`, `non-falsy-string`, `list<LineItem>`, `array{id: int, name?: string}`, `Status\|null`, `'a'\|'b'`; имена классов резолвятся через namespace и `use`-импорты файла), иначе нативный. Читаются три написания: `@psalm-param`/`@phpstan-param` берут верх над `@param`, а `@var` (`@psalm-var`) на самом promoted-свойстве читается, когда докблок конструктора о нём молчит. Нативный `float` означает `floatBetween(-1e6, 1e6)`. Всё, что прочитать нельзя — голый `array`, `mixed`, нативный union, докблок-тип вне подмножества, неизвестное имя класса (называется в сообщении), — исключение, а не догадка, как и override с именем несуществующего параметра. Объединение литералов enum (`@param Status::A\|Status::B`) в подмножество не входит: срабатывает нативный тип enum, и генерируются все случаи — сузьте override'ом (`'status' => Gen::elements([Status::A, Status::B])`) | через сгенерированные аргументы, пересобирая экземпляр |
+| `Gen::forClass($class, $overrides)` | `ClassArbitrary`, экземпляры по тому, что объявляет конструктор (enum, `DateTimeImmutable`, `Random\Engine` и `Random\Randomizer` без overrides — это `enum()`, `datetime()`, `randomEngine()`, `randomizer()`, как и для параметра): атрибут [`#[Generate]`](#генераторы-на-параметре-generate) на параметре, затем psalm-тип из докблока, если он есть (`int<0, 100>`, `float<0.0, 1.0>`, `array-key`, `scalar`, `non-empty-string`, `numeric-string`, `lowercase-string`, `non-falsy-string`, `list<LineItem>`, `array{id: int, name?: string}`, `Status\|null`, `'a'\|'b'`; имена классов резолвятся через namespace и `use`-импорты файла), иначе нативный. Читаются три написания: `@psalm-param`/`@phpstan-param` берут верх над `@param`, а `@var` (`@psalm-var`) на самом promoted-свойстве читается, когда докблок конструктора о нём молчит. Нативный `float` означает `floatBetween(-1e6, 1e6)`. Всё, что прочитать нельзя — голый `array`, `mixed`, нативный union, докблок-тип вне подмножества, неизвестное имя класса (называется в сообщении), — исключение, а не догадка, как и override с именем несуществующего параметра. Объединение литералов enum (`@param Status::A\|Status::B`) в подмножество не входит: срабатывает нативный тип enum, и генерируются все случаи — сузьте override'ом (`'status' => Gen::elements([Status::A, Status::B])`). `Gen::forClass($class, skipInvalid: true)` отбрасывает и перевыбирает набор аргументов, отвергнутый конструктором, — внешним и каждого вложенного параметра-класса, — вместо провала прогона (`GenerationExhaustedException` после 100 отказов подряд) | через сгенерированные аргументы, пересобирая экземпляр |
 | `Gen::forParameters($function, $overrides, derive: true)` | не arbitrary, а карта: `array<string, ArbitraryInterface>` для параметров `ReflectionFunctionAbstract` (метода или кложуры), по именам в порядке сигнатуры — правила `forClass`, применённые к любой сигнатуре; overrides могут быть частичными, остальное достраивается; всё нечитаемое — исключение с именем функции и параметра. `derive: false` читает только overrides и `#[Generate]` и отказывает параметру без того и другого | каждая запись shrink'ается через свой генератор |
 
 Граница размера или длины может быть `0` (`arrayOf($g, 0, 0)` — всегда `[]`),
@@ -639,19 +641,28 @@ distribution-отчёта — работа адаптера.
 возрастанию, `oneOf` как перечислено, `null` первым), — когда генератор каждого
 параметра реализует `Enumerable` с конечным доменом, а произведение умещается в
 `exhaustiveBudget`. Обход не зависит от seed, `runs` игнорируется в пользу
-размера домена, отброшенный вход пропускается, а не перевыбирается,
-фальсифицирующий — сжимается через своё дерево как обычно. In-body draw — не
+размера домена, отброшенный вход пропускается, а не перевыбирается (неявный
+лимит в десять discard'ов на прогон к конечному обходу не применяется, явный
+`maxDiscards` — применяется), фальсифицирующий — сжимается через своё дерево
+как обычно. Обход, закончившийся без единой проверки (всё отброшено или
+`filter()` ничего не оставил), — `GenerationFailed`, а не `Passed`; гейт
+`Classify::cover()` при нуле проверок не выполнен. Property без параметров не
+обходится: один пустой кортеж — не домен, идёт выборка на `runs` прогонов. In-body draw — не
 параметры: внутри каждого входа они остаются случайными, с seed как всегда.
 
 `Gen::constant()`, `bool()`, `intBetween()` (и `int()` — с размером, который
 не примет ни один бюджет), `elements()`/`enum()`/`oneOf()`, `nullable()`,
 `tuple()`, `record()`, `map()`, `filter()` (верхняя оценка — предикат
 применяется при обходе) и `withEdgeCases()` над перечислимыми источниками —
-`Enumerable`; обёртка над неограниченным источником отвечает `domainSize():
+`Enumerable`. `withEdgeCases()` первыми обходит граничные значения, которых нет
+в источнике, в порядке объявления и по одному разу (`===`), и учитывает их в
+размере домена; обёртка над неограниченным источником отвечает `domainSize():
 null`, и режим отказывается. Когда отказывается — параметр без конечного
 домена или домен выше бюджета — фаза делает выборку, а
 `DistributionReport::$exhaustiveDeclined` называет причину; когда обходит,
-`$domainSize` говорит сколько. `toArray()` добавляет ключ `exhaustive` в
+`$domainSize` говорит, сколько входов обошли, —
+`RunStatistics::$declaredDomainSize` хранит объявленное генераторами, а
+диагностика предупреждает, когда фильтр их развёл. `toArray()` добавляет ключ `exhaustive` в
 обоих случаях и не добавляет, когда флаг выключен. Реализуйте `Enumerable`
 (`domainSize()` + `enumerate()`) на своём arbitrary, чтобы присоединиться.
 
@@ -790,6 +801,7 @@ new PropertyConfig();                                          // все фаз�
 |---|---|
 | Пустое множество фаз | `InvalidArgumentException` — прогону без фаз не о чем отчитываться |
 | Множество фаз с чем-либо кроме `Phase` | `InvalidArgumentException` — нераспознанная стадия просто не выполнится, и свойство отчитается зелёным, ничего не проверив |
+| Множество без `Random` и без `Examples` | `InvalidArgumentException` — replay корпуса и сжатие лишь возвращаются к тому, что нашла проверяющая фаза, и сами по себе проходили, ничего не проверив |
 | Множество без `Shrink` | Ровно `ShrinkMode::Off`; из двух ручек всегда побеждает более строгая |
 | `Phase::Corpus` | Гейтит только **replay** корпуса и складывается с `replayRegressions` по И; новая фальсификация всё равно записывается |
 | Множество без `Random` | Ничего не генерируется: честные нули (`attempts: 0`, `checks: 0`), требования покрытия отбрасываются, а не считаются от пустого знаменателя. Результат — `Passed`, если включённые более ранние фазы прошли: закреплённый пример или запись корпуса, которые падают, по-прежнему отчитываются своим отказом. Одно исключение из «ничего»: **seed**-запись корпуса реплеит целую random-фазу (не меньше `runsBeforeFailure + 1` попыток — столько, сколько нужно, чтобы дойти до записанного падения) и без `Random` — этот реплей и есть запись; эти попытки не random-фаза, и в нулевую статистику последующего `Passed` они не попадают |
@@ -821,7 +833,12 @@ new PropertyConfig();                                          // все фаз�
 Передайте `Corpus` в `PropertyRunner::run()` — каждая фальсификация
 записывается; записанные падения реплеятся **до** случайной фазы: всё ещё
 падающее репортится сразу (`RegressionFailed` для values-записи), переставшее
-падать — вычищается. Без аргумента corpus — ни replay, ни обращений к
+падать — вычищается. Seed-реплей, который не воспроизвёл падение и не прошёл
+(сдался на discard'ах, исчерпал бюджет, не добрал покрытие, упёрся в таймаут),
+— inconclusive: запись остаётся, property продолжается, а событие
+`CorpusReplayInconclusive` сообщает об этом (раньше флак одной машины делал
+красным каждую машину с общим корпусом). Неудачный prune — это `CorpusFailed`,
+а не `CorpusPruned`, и запись продолжается. Без аргумента corpus — ни replay, ни обращений к
 файловой системе.
 
 `FilesystemCorpus` — встроенная реализация: один небольшой JSON-файл на
@@ -854,8 +871,10 @@ job'е — ровно тогда, когда корпус и был записа
 следующем ноутбуке. Он принимает небольшой шов клиента (`CorpusClient`, с
 `PhpRedisCorpusClient` для `ext-redis` и `PredisCorpusClient` для predis) и
 пишет оптимистично (чтение, compare-and-set, повтор), а не под блокировкой,
-после нескольких попыток тихо сдаваясь: корпус — это память, а не журнал, и
-ронять прошедший прогон ради записи контрпримера — неверный размен.
+после нескольких проигранных попыток бросая исключение. Раннер превращает его
+в предупреждение `CorpusFailed`, а не в проваленную property: корпус — это
+память, а не журнал, и ронять прошедший прогон ради записи контрпримера —
+неверный размен; но `CorpusStored` за запись, которой не было, был ложью.
 
 ```php
 $corpus = new RedisCorpus(new PhpRedisCorpusClient($redis));
@@ -916,7 +935,8 @@ PHP 8.4+     Suite::{closure:/app/tests/StackTest.php:19}
 | `ShrinkTried` / `ShrinkAccepted` | На каждый shrink-кандидат / принятый шаг |
 | `TargetImproved` | Прошедший прогон дал новый максимум по метке `Target` (метка, направление, оценка, предыдущий максимум, вход) — в random-фазе или в фазе поиска |
 | `CorpusReplayed` / `CorpusPruned` / `CorpusStored` | Активность корпуса; `CorpusStored` — только после подтверждённой записи |
-| `CorpusFailed` | Корпус бросил исключение (Redis недоступен, ошибка клиента, незавершённая запись на диск, нечитаемый или незаписываемый поисковый документ); property продолжила без него до конца прогона |
+| `CorpusFailed` | Корпус бросил исключение (Redis недоступен, ошибка клиента, незавершённая запись — в том числе у `RedisCorpus`, когда compare-and-set раз за разом проигрывает или документ принадлежит другой версии формата, — нечитаемый или незаписываемый поисковый документ); property продолжила без него (после неудачного prune — с ним) |
+| `CorpusReplayInconclusive` | Записанный seed отреплеился ни к прохождению, ни к падению (seed, результат реплея); запись остаётся |
 
 События несут только данные движка — никогда типы фреймворков. Исключение
 listener'а прерывает прогон (падение наблюдателя — инфраструктурная авария, а

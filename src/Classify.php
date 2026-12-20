@@ -98,7 +98,7 @@ final class Classify
      */
     public static function cover(bool $condition, string $label, float $minPercent): void
     {
-        if ($minPercent < 0.0 || $minPercent > 100.0) {
+        if (is_nan($minPercent) || $minPercent < 0.0 || $minPercent > 100.0) {
             throw new \InvalidArgumentException('Minimum coverage percentage must be between 0 and 100');
         }
 

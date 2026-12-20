@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Rasuvaeff\PropertyTesting\Runner;
 
+use Rasuvaeff\PropertyTesting\Internal\Percent;
+
 /**
  * What the random phase actually generated, as data: every
  * {@see \Rasuvaeff\PropertyTesting\Classify} label with its share, every
@@ -259,9 +261,6 @@ final readonly class DistributionReport
 
     private static function percent(int $count, int $total): float
     {
-        // fdiv() rather than a cast-laden `/`: psalm's strict binary operands
-        // would demand two casts that no behaviour could distinguish from their
-        // absence, and an untestable line is worse than an explicit function.
-        return $total === 0 ? 0.0 : fdiv($count * 100, $total);
+        return Percent::of($count, $total);
     }
 }

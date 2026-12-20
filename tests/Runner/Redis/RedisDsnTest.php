@@ -216,7 +216,7 @@ final class RedisDsnTest
 
             Assert::fail('expected the fragment to be refused');
         } catch (\InvalidArgumentException $e) {
-            Assert::same($e->getMessage(), 'PROPERTY_DB="redis://redis/1#frag" has a #fragment, which a Redis DSN does not carry');
+            Assert::same($e->getMessage(), 'PROPERTY_DB="redis://redis/1" has a #fragment, which a Redis DSN does not carry');
         }
     }
 
@@ -315,7 +315,7 @@ final class RedisDsnTest
 
             Assert::fail('expected the timeout to be refused');
         } catch (\InvalidArgumentException $e) {
-            Assert::same($e->getMessage(), sprintf('PROPERTY_DB="%s" has an invalid timeout; expected a positive number of seconds', $dsn));
+            Assert::same($e->getMessage(), 'PROPERTY_DB="redis://redis" has an invalid timeout; expected a positive number of seconds');
         }
     }
 
@@ -326,5 +326,33 @@ final class RedisDsnTest
     {
         yield 'exponent' => ['redis://redis?timeout=1e5'];
         yield 'leading garbage' => ['redis://redis?timeout=x5'];
+    }
+
+    #[DataProvider('dsnsWithSecretsInTheQuery')]
+    public function anErrorMessageNeverQuotesAQueryValue(string $dsn, string $quoted, string $needle): void
+    {
+        try {
+            RedisDsn::parse($dsn);
+
+            Assert::fail('expected the DSN to be refused');
+        } catch (\InvalidArgumentException $e) {
+            Assert::false(str_contains($e->getMessage(), 'hunter2'));
+            Assert::string($e->getMessage())->contains(sprintf('PROPERTY_DB="%s"', $quoted));
+            Assert::string($e->getMessage())->contains($needle);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function dsnsWithSecretsInTheQuery(): iterable
+    {
+        yield 'unknown parameter' => ['redis://127.0.0.1:6379/0?password=hunter2', 'redis://127.0.0.1:6379/0', 'unknown query parameter "password"'];
+        yield 'bad timeout beside a secret' => ['redis://redis?x=hunter2&timeout=zz', 'redis://redis', 'unknown query parameter "x"'];
+        yield 'array prefix' => ['redis://redis?prefix[]=hunter2', 'redis://redis', 'prefix that is not a single value'];
+        yield 'fragment' => ['redis://redis?prefix=hunter2#f', 'redis://redis', '#fragment'];
+        yield 'bad port' => ['redis://redis:0?prefix=hunter2', 'redis://redis:0', 'port outside'];
+        yield 'bad path' => ['redis://redis/abc?prefix=hunter2', 'redis://redis/abc', 'not a database index'];
+        yield 'no host' => ['redis://?prefix=hunter2', 'redis://', 'not a usable Redis DSN'];
     }
 }

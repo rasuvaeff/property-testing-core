@@ -9,7 +9,7 @@ description: "The lines an adapter prints after a property run, worded once for 
 
 `Rasuvaeff\PropertyTesting\Runner\DiagnosticLines`
 
-**Class** — **Package:** [property-testing-core](https://github.com/rasuvaeff/property-testing-core) — [Source](https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/DiagnosticLines.php#L30) — **Version:** working tree
+**Class** — **Package:** [property-testing-core](https://github.com/rasuvaeff/property-testing-core) — [Source](https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/DiagnosticLines.php#L33) — **Version:** working tree
 
 The lines an adapter prints after a property run, worded once for every
 adapter: the excessive-discard warning, the discarded-examples warning, the
@@ -47,4 +47,18 @@ The lines for one run, in print order; empty when there is nothing to say.
 
 - `$name` — The property's display name, as the messages quote it.
 - `$statistics` — What the run counted ([`Runner\RunStatistics`](/api/classes/Runner/RunStatistics)::of()).
+
+### ofEvent()
+
+```php
+static ofEvent(string $name, \Event\PropertyEvent $event): ?Runner\DiagnosticLine
+```
+
+The always-on line for an event, or null for an event that has none: a
+corpus that failed (the operation and the first line of the reason) and
+a seed replay that could not judge. DiagnosticListener is the
+listener that hands them to an adapter's sink.
+
+- `$name` — The property's display name, as the messages quote it.
+- `$event` — Any engine event.
 

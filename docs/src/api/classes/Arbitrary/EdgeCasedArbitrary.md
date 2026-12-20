@@ -70,7 +70,11 @@ be finite, so shrinking terminates.
 domainSize(): ?int
 ```
 
-The delegate's domain: the edge values are taken as members of it.
+The delegate's domain plus every edge value it does not already hold
+(compared with `===`). Counting them means enumerating the delegate, so
+above EXACT_COUNT_LIMIT the answer is an upper bound — every
+distinct edge value counted as new — which only a domain far above any
+exhaustive budget ever needs.
 
 ### enumerate()
 
@@ -78,12 +82,9 @@ The delegate's domain: the edge values are taken as members of it.
 enumerate(): iterable
 ```
 
-Every value of the domain, once each, as a shrinkable node with the
-same tree generate() would give it, in a fixed order that does
-not depend on any seed. Only meaningful when domainSize() is not
-null; an implementation may throw otherwise.
-
-*Documentation inherited from [`Enumerable`](/api/classes/Enumerable).*
+The edge values the delegate does not hold first, in declaration order
+and each once, then the delegate's own domain: an exhaustive walk meets
+the boundary first, as a sampled run is biased to.
 
 **Throws:**
 

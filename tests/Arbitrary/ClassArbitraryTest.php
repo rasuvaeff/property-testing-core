@@ -19,6 +19,7 @@ use Rasuvaeff\PropertyTesting\Tests\Support\Fixtures\Cyclic;
 use Rasuvaeff\PropertyTesting\Tests\Support\Fixtures\DocblockClassTypes;
 use Rasuvaeff\PropertyTesting\Tests\Support\Fixtures\Empty_;
 use Rasuvaeff\PropertyTesting\Tests\Support\Fixtures\GenericCollection;
+use Rasuvaeff\PropertyTesting\Tests\Support\Fixtures\HoldsValidating;
 use Rasuvaeff\PropertyTesting\Tests\Support\Fixtures\LiteralsHoldingSeparators;
 use Rasuvaeff\PropertyTesting\Tests\Support\Fixtures\NarrowedFloat;
 use Rasuvaeff\PropertyTesting\Tests\Support\Fixtures\NativeTypes;
@@ -424,6 +425,16 @@ final class ClassArbitraryTest
 
         for ($i = 0; $i < 20; ++$i) {
             Assert::true($arbitrary->generate($random)->value->amount >= 0);
+        }
+    }
+
+    public function skipInvalidReachesANestedClassTypedParameter(): void
+    {
+        $random = new Random(2);
+        $arbitrary = new ClassArbitrary(HoldsValidating::class, skipInvalid: true);
+
+        for ($i = 0; $i < 20; ++$i) {
+            Assert::true($arbitrary->generate($random)->value->total->amount >= 0);
         }
     }
 

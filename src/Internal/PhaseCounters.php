@@ -38,6 +38,12 @@ final class PhaseCounters
      * @param ?string $exhaustiveDeclined Why an exhaustive run samples after all; null otherwise.
      * @param int $discardedExamples Explicit examples `Assume::that()` discarded before the phase.
      */
+    /**
+     * How many inputs a completed enumeration walked — fewer than
+     * {@see $domainSize} when a filter dropped some; null until it completes.
+     */
+    public ?int $walked = null;
+
     public function __construct(
         public readonly ?int $domainSize,
         private readonly ?string $exhaustiveDeclined,
@@ -94,10 +100,11 @@ final class PhaseCounters
             $this->skips,
             $this->tables,
             $this->intersections,
-            $this->domainSize,
+            $this->walked ?? $this->domainSize,
             $this->exhaustiveDeclined,
             $search,
             $this->discardedExamples,
+            $this->domainSize,
         );
     }
 }

@@ -202,4 +202,15 @@ final class ClassifyTest
             Assert::string($e->getMessage())->contains('between 0 and 100');
         }
     }
+
+    public function coverRejectsANanPercentage(): void
+    {
+        try {
+            Classify::cover(condition: true, label: 'bad', minPercent: fdiv(0.0, 0.0));
+
+            Assert::fail('expected an InvalidArgumentException');
+        } catch (\InvalidArgumentException $e) {
+            Assert::string($e->getMessage())->contains('between 0 and 100');
+        }
+    }
 }

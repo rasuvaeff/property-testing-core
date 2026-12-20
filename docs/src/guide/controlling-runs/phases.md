@@ -30,6 +30,7 @@ until now meant deleting the corpus directory, and so losing the corpus.
 | An empty phase set | `InvalidArgumentException`: a run with no stages has nothing to report |
 | A set without `Phase::Shrink` | Exactly `ShrinkMode::Off` — one behaviour, one implementation, and the stricter of the two knobs always wins |
 | `Phase::Corpus` | Gates corpus **replay** only. Both it and `PropertyDefinition::$replayRegressions` must allow the replay, and neither stops a fresh falsification from being recorded: storing is not a stage |
+| A set without `Phase::Random` and without `Phase::Examples` | `InvalidArgumentException`: corpus replay and shrinking only revisit what a checking phase found, and on their own used to pass having checked nothing |
 | A set without `Phase::Random` | Nothing is generated: `attempts: 0`, `checks: 0`, and `Passed` once the enabled earlier phases pass |
 | A phase set holding anything but a `Phase` | `InvalidArgumentException`: an unrecognised stage would simply not run, and the property would report green having checked nothing |
 

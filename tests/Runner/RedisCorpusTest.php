@@ -76,8 +76,17 @@ final class RedisCorpusTest
         $foreign = '{"format": 99, "property": "P::p", "entries": [{"kind": "future"}]}';
         Assert::true($client->compareAndSet('property-testing:corpus:' . sha1('P::p'), null, $foreign));
 
-        $corpus->remember('P::p', $this->counterExample(['x' => 1], 1), ['x']);
-        $corpus->prune('P::p', CorpusEntry::values(['x' => 1], 1));
+        foreach ([
+            fn() => $corpus->remember('P::p', $this->counterExample(['x' => 1], 1), ['x']),
+            static fn() => $corpus->prune('P::p', CorpusEntry::values(['x' => 1], 1)),
+        ] as $write) {
+            try {
+                $write();
+                Assert::fail('Expected a write over a foreign document to throw');
+            } catch (\RuntimeException $e) {
+                Assert::same($e->getMessage(), 'The corpus document of property "P::p" was written by another format version and is left as it is');
+            }
+        }
 
         Assert::same($client->get('property-testing:corpus:' . sha1('P::p')), $foreign);
         Assert::same($corpus->recall('P::p', ['x']), []);
@@ -135,7 +144,14 @@ final class RedisCorpusTest
         Assert::same(count($corpus->recallTargets(self::ID, ['x'])), 1);
 
         $exhausted = new InMemoryCorpusClient(failNextWrites: RedisCorpus::MAX_ATTEMPTS);
-        $this->corpus($exhausted)->rememberTargets(self::ID, ['sum' => ['direction' => TargetDirection::Maximize, 'entries' => [['score' => 1.0, 'arguments' => ['x' => 1]]]]], ['x']);
+
+        try {
+            $this->corpus($exhausted)->rememberTargets(self::ID, ['sum' => ['direction' => TargetDirection::Maximize, 'entries' => [['score' => 1.0, 'arguments' => ['x' => 1]]]]], ['x']);
+            Assert::fail('Expected an exhausted write to throw');
+        } catch (\RuntimeException $e) {
+            Assert::same($e->getMessage(), sprintf('The search document of property "%s" could not be written: %d compare-and-set attempts lost the race', self::ID, RedisCorpus::MAX_ATTEMPTS));
+        }
+
         Assert::same($exhausted->writes, RedisCorpus::MAX_ATTEMPTS);
         Assert::same($exhausted->documents, []);
     }
@@ -221,14 +237,19 @@ final class RedisCorpusTest
         Assert::same(count($corpus->recall(self::ID, ['x'])), 1);
     }
 
-    public function aWriteThatKeepsLosingGivesUpQuietly(): void
+    public function aWriteThatKeepsLosingThrows(): void
     {
-        // A corpus is memory, not a ledger: under a storm of writers it loses
-        // an entry rather than failing a test run that has already passed.
+        // The runner turns the throw into CorpusFailed: a CorpusStored for a
+        // document that never reached the server would be a lie.
         $client = new InMemoryCorpusClient(failNextWrites: RedisCorpus::MAX_ATTEMPTS + 1);
         $corpus = $this->corpus($client);
 
-        $corpus->remember(self::ID, $this->counterExample(['x' => 51], 1), ['x']);
+        try {
+            $corpus->remember(self::ID, $this->counterExample(['x' => 51], 1), ['x']);
+            Assert::fail('Expected an exhausted write to throw');
+        } catch (\RuntimeException $e) {
+            Assert::same($e->getMessage(), sprintf('The corpus document of property "%s" could not be written: %d compare-and-set attempts lost the race', self::ID, RedisCorpus::MAX_ATTEMPTS));
+        }
 
         Assert::same($client->writes, RedisCorpus::MAX_ATTEMPTS);
         Assert::same($corpus->recall(self::ID, ['x']), []);

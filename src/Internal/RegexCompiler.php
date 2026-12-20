@@ -414,8 +414,13 @@ final class RegexCompiler
 
         /** @var list<string> $members */
         $members = [];
+        // PCRE: a `]` right after `[` or `[^` is a literal member, not the end
+        // of the class — so `[]a]` is "] or a" and `[]`/`[^]` are unterminated.
+        $first = true;
 
-        while (!$this->atEnd() && $this->peek() !== ']') {
+        while (!$this->atEnd() && ($first || $this->peek() !== ']')) {
+            $first = false;
+
             if ($this->peek() === '\\') {
                 ++$this->pos;
                 $members = [...$members, ...$this->classEscape($this->consume())];

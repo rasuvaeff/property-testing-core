@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.9.0 — 2026-12-20
+
+Minor, not patch: some properties that used to pass now fail or warn, because they had checked nothing (#218, #219, #220).
+
+- **Changed:** an exhaustive walk that ends without a single check — every input discarded by `Assume`, or a `Gen::filter()` that left nothing — is `GenerationFailed` (`produced no check (N discarded)`), not `Passed`. The implicit ten-per-run discard cap no longer ends a finite walk early (an explicit `maxDiscards` still applies). A `Classify::cover()` requirement over zero checks is unmet (it used to crash with a division by zero).
+- **Changed:** a partially filtered walk reports what it walked: `RunStatistics::$domainSize` is the number of inputs enumerated, the new trailing `RunStatistics::$declaredDomainSize` what the generators declared, and `DiagnosticLines` warns `enumerated K input(s) of a declared domain of N` instead of claiming the whole domain. `DistributionReport::toArray()` is unchanged.
+- **Changed:** `Gen::withEdgeCases()` under exhaustive mode walks its edge values the source does not hold first (declaration order, each once, `===`) and counts them in `domainSize()`. The sampled sequence for a seed is unchanged.
+- **Changed:** `PropertyConfig` refuses a phase set with neither `Phase::Random` nor `Phase::Examples` (`[Phase::Shrink]`, `[Phase::Corpus]`): nothing would be checked.
+- **Changed:** exhaustive mode on a property without parameters samples `runs` times instead of checking once.
+- **Changed:** a corpus seed replay that neither reproduces the failure nor passes (gave up, time budget, coverage, deadline) is inconclusive: the entry is kept, the property continues, and the new `Event\CorpusReplayInconclusive` is emitted. It used to fail the property on every machine sharing the corpus.
+- **Changed:** `CorpusPruned` is emitted only after a successful prune; a failed prune is a `CorpusFailed` and no longer stops recording new counterexamples.
+- **Changed:** `RedisCorpus` throws when every compare-and-set attempt loses the race and when the key holds another format version's document — the runner reports `CorpusFailed`, where it used to announce `CorpusStored` for a write that never happened.
+- **Added:** `DiagnosticLines::ofEvent()` and `DiagnosticListener` — always-on warnings for `CorpusFailed` (`corpus unavailable (<operation>): <reason>`) and `CorpusReplayInconclusive`, handed to an adapter's sink; the engine still never prints. Adapters wire it in their own releases.
+- **Fixed:** the coverage gate and the distribution report share one formula (`count * 100 / checks`): a requirement met exactly (57/100 against 57.0) no longer fails on float rounding.
+- **Fixed:** `Gen::regex()` treats `]` right after `[` or `[^` as a literal, as PCRE does: `[^]]` generates matching strings, `[]a]` compiles, `[]` and `[^]` are unterminated.
+- **Fixed:** `Gen::forClass(..., skipInvalid: true)` reaches nested class-typed constructor parameters: a nested validating value object is redrawn instead of escaping as `GenerationErrorException`.
+- **Fixed:** `PropertyFinished` is emitted before a `GenerationErrorException` is thrown, with the exception as `failure` and no distribution.
+- **Fixed:** `ValueRenderer` renders `NAN`, `INF` and `-INF` without the PHP 8.5 coercion warning.
+- **Fixed:** Redis DSN error messages quote the DSN without its query string or fragment: `?password=…` no longer reaches the CI log.
+- `Classify::cover()` refuses a `NAN` threshold.
+- Psalm 7.45: `Gen` closures take the types Psalm infers (`int $lo`, `array $parts`) instead of `mixed` plus a redundant assert, and destructured tuples are padded; `EdgeCasedArbitrary` annotates its enumerated nodes for the lowest supported Psalm (no behaviour change).
+- Docs: `property-testing-sim` in the family table.
+
 ## 1.8.0 — 2026-12-03
 
 - `#[Rule(perCase: true)]`: for `Gen::swarm(Gen::rules(...))`, a rule counts as one variant per case of its single enum parameter (in `cases()` order) instead of one variant, so a machine that drives its whole lifecycle through one `transition(Enum $t)` rule can be swarmed — a sequence may leave some transitions out (#213). The rule's other parameters are still drawn. The flag touches the swarm alone: without `swarm()` the same seed draws the same sequence with or without it, so stored counterexamples keep replaying. Refused by name when `Gen::rules()` reads the machine: zero or several enum parameters, a nullable or union-typed one, an enum without cases, an override for that parameter.

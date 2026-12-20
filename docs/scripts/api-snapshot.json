@@ -1149,14 +1149,14 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 62
+                "startLine": 68
             },
             {
                 "name": "domainSize",
                 "static": false,
                 "params": [],
                 "returnType": "?int",
-                "summary": "The delegate's domain: the edge values are taken as members of it.",
+                "summary": "The delegate's domain plus every edge value it does not already hold\n(compared with `===`). Counting them means enumerating the delegate, so\nabove EXACT_COUNT_LIMIT the answer is an upper bound — every\ndistinct edge value counted as new — which only a domain far above any\nexhaustive budget ever needs.",
                 "description": "",
                 "throws": [],
                 "throwsInBody": false,
@@ -1166,14 +1166,14 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 77
+                "startLine": 87
             },
             {
                 "name": "enumerate",
                 "static": false,
                 "params": [],
                 "returnType": "iterable",
-                "summary": "Every value of the domain, once each, as a shrinkable node with the\nsame tree generate() would give it, in a fixed order that does\nnot depend on any seed. Only meaningful when domainSize() is not\nnull; an implementation may throw otherwise.",
+                "summary": "The edge values the delegate does not hold first, in declaration order\nand each once, then the delegate's own domain: an exhaustive walk meets\nthe boundary first, as a sampled run is biased to.",
                 "description": "",
                 "throws": [
                     {
@@ -1182,13 +1182,13 @@
                     }
                 ],
                 "throwsInBody": true,
-                "inheritedFrom": "Rasuvaeff\\PropertyTesting\\Enumerable",
+                "inheritedFrom": null,
                 "see": [],
                 "deprecated": null,
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 86
+                "startLine": 108
             }
         ],
         "constants": [],
@@ -3654,6 +3654,61 @@
         "root": "core",
         "rootVersion": "working tree",
         "rootReference": null,
+        "class": "Rasuvaeff\\PropertyTesting\\Event\\CorpusReplayInconclusive",
+        "kind": "class",
+        "isApi": true,
+        "isAbstract": false,
+        "isThrowable": false,
+        "summary": "A recorded seed was replayed and the replay could neither reproduce the\nfailure nor pass: it gave up on discards, ran out of its time budget,\nmissed a coverage requirement, timed out on an input. The entry stays in\nthe corpus and the property goes on to its random phase — one machine's\ninconclusive replay must not fail every machine sharing the corpus, nor\nforget a regression nobody proved healed.",
+        "description": "\\Rasuvaeff\\PropertyTesting\\Runner\\DiagnosticListener turns it into a warning.",
+        "deprecated": null,
+        "see": [],
+        "extensionTags": [],
+        "extends": null,
+        "implements": [
+            "Rasuvaeff\\PropertyTesting\\Event\\PropertyEvent"
+        ],
+        "attributes": [],
+        "constructorParams": [
+            {
+                "name": "propertyId",
+                "type": "string",
+                "description": "The property whose corpus entry was replayed.",
+                "default": null,
+                "promoted": true,
+                "promotedVisibility": "public",
+                "readonly": true
+            },
+            {
+                "name": "seed",
+                "type": "int",
+                "description": "The recorded seed.",
+                "default": null,
+                "promoted": true,
+                "promotedVisibility": "public",
+                "readonly": true
+            },
+            {
+                "name": "result",
+                "type": "\\Rasuvaeff\\PropertyTesting\\Runner\\PropertyResult",
+                "description": "What the replay ended with — never `Passed` or `Falsified`.",
+                "default": null,
+                "promoted": true,
+                "promotedVisibility": "public",
+                "readonly": true
+            }
+        ],
+        "publicProperties": [],
+        "publicMethods": [],
+        "constants": [],
+        "enumCases": [],
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Event/CorpusReplayInconclusive.php#L20",
+        "implementedBy": []
+    },
+    {
+        "root": "core",
+        "rootVersion": "working tree",
+        "rootReference": null,
         "class": "Rasuvaeff\\PropertyTesting\\Event\\CorpusReplayed",
         "kind": "class",
         "isApi": true,
@@ -3905,6 +3960,7 @@
         "implementedBy": [
             "Rasuvaeff\\PropertyTesting\\Event\\CorpusFailed",
             "Rasuvaeff\\PropertyTesting\\Event\\CorpusPruned",
+            "Rasuvaeff\\PropertyTesting\\Event\\CorpusReplayInconclusive",
             "Rasuvaeff\\PropertyTesting\\Event\\CorpusReplayed",
             "Rasuvaeff\\PropertyTesting\\Event\\CorpusStored",
             "Rasuvaeff\\PropertyTesting\\Event\\ExampleFinished",
@@ -8322,6 +8378,13 @@
                         "description": "The classes already being built, for the cycle message.",
                         "default": null,
                         "variadic": false
+                    },
+                    {
+                        "name": "skipInvalid",
+                        "type": "bool",
+                        "description": "",
+                        "default": "false",
+                        "variadic": false
                     }
                 ],
                 "returnType": "Rasuvaeff\\PropertyTesting\\ArbitraryInterface",
@@ -8380,6 +8443,13 @@
                         "description": "Whether a parameter with neither an override nor a\n\\Rasuvaeff\\PropertyTesting\\Generate attribute is derived from its declared type, or refused.",
                         "default": "true",
                         "variadic": false
+                    },
+                    {
+                        "name": "skipInvalid",
+                        "type": "bool",
+                        "description": "",
+                        "default": "false",
+                        "variadic": false
                     }
                 ],
                 "returnType": "array",
@@ -8397,6 +8467,66 @@
         "constants": [],
         "enumCases": [],
         "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Internal/ParameterGenerators.php#L26",
+        "implementedBy": []
+    },
+    {
+        "root": "core",
+        "rootVersion": "working tree",
+        "rootReference": null,
+        "class": "Rasuvaeff\\PropertyTesting\\Internal\\Percent",
+        "kind": "class",
+        "isApi": false,
+        "isAbstract": false,
+        "isThrowable": false,
+        "summary": "The one share formula the coverage gate and the distribution report both\nuse: `count * 100 / total` with a single division. Scaling the ratio\ninstead (`count / total * 100`) rounds 57/100 to 56.99…, and the gate then\nfailed a requirement the report called met.",
+        "description": "",
+        "deprecated": null,
+        "see": [],
+        "extensionTags": {
+            "internal": [
+                ""
+            ]
+        },
+        "extends": null,
+        "implements": [],
+        "attributes": [],
+        "constructorParams": [],
+        "publicProperties": [],
+        "publicMethods": [
+            {
+                "name": "of",
+                "static": true,
+                "params": [
+                    {
+                        "name": "count",
+                        "type": "int",
+                        "description": "",
+                        "default": null,
+                        "variadic": false
+                    },
+                    {
+                        "name": "total",
+                        "type": "int",
+                        "description": "",
+                        "default": null,
+                        "variadic": false
+                    }
+                ],
+                "returnType": "float",
+                "summary": "Zero for an empty denominator: no checks never meet a positive requirement.",
+                "description": "",
+                "throws": [],
+                "throwsInBody": false,
+                "inheritedFrom": null,
+                "see": [],
+                "deprecated": null,
+                "attributes": [],
+                "startLine": 25
+            }
+        ],
+        "constants": [],
+        "enumCases": [],
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Internal/Percent.php#L15",
         "implementedBy": []
     },
     {
@@ -8553,7 +8683,7 @@
             {
                 "name": "domainSize",
                 "type": "?int",
-                "description": "The enumerated domain's size, when the phase walks instead of samples.",
+                "description": "",
                 "default": null,
                 "promoted": true,
                 "promotedVisibility": "public",
@@ -8562,7 +8692,7 @@
             {
                 "name": "exhaustiveDeclined",
                 "type": "?string",
-                "description": "Why an exhaustive run samples after all; null otherwise.",
+                "description": "",
                 "default": null,
                 "promoted": true,
                 "promotedVisibility": "private",
@@ -8571,7 +8701,7 @@
             {
                 "name": "discardedExamples",
                 "type": "int",
-                "description": "Explicit examples `Assume::that()` discarded before the phase.",
+                "description": "",
                 "default": "0",
                 "promoted": true,
                 "promotedVisibility": "private",
@@ -8620,6 +8750,12 @@
                 "type": "array<string,array<string,int>>",
                 "readonly": false,
                 "summary": ""
+            },
+            {
+                "name": "walked",
+                "type": "?int",
+                "readonly": false,
+                "summary": "How many inputs a completed enumeration walked — fewer than\n$domainSize when a filter dropped some; null until it completes."
             }
         ],
         "publicMethods": [
@@ -8651,7 +8787,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 53
+                "startLine": 59
             },
             {
                 "name": "statistics",
@@ -8681,7 +8817,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 86
+                "startLine": 92
             }
         ],
         "constants": [],
@@ -11039,6 +11175,7 @@
         "enumCases": [],
         "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/PropertyListener.php#L26",
         "implementedBy": [
+            "Rasuvaeff\\PropertyTesting\\Runner\\DiagnosticListener",
             "Rasuvaeff\\PropertyTesting\\Runner\\TraceListener",
             "Rasuvaeff\\PropertyTesting\\Testo\\VerboseListener",
             "Rasuvaeff\\PropertyTesting\\PhpUnit\\VerboseListener"
@@ -12061,7 +12198,37 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 50
+                "startLine": 53
+            },
+            {
+                "name": "ofEvent",
+                "static": true,
+                "params": [
+                    {
+                        "name": "name",
+                        "type": "string",
+                        "description": "The property's display name, as the messages quote it.",
+                        "default": null,
+                        "variadic": false
+                    },
+                    {
+                        "name": "event",
+                        "type": "\\Rasuvaeff\\PropertyTesting\\Event\\PropertyEvent",
+                        "description": "Any engine event.",
+                        "default": null,
+                        "variadic": false
+                    }
+                ],
+                "returnType": "?Rasuvaeff\\PropertyTesting\\Runner\\DiagnosticLine",
+                "summary": "The always-on line for an event, or null for an event that has none: a\ncorpus that failed (the operation and the first line of the reason) and\na seed replay that could not judge. DiagnosticListener is the\nlistener that hands them to an adapter's sink.",
+                "description": "",
+                "throws": [],
+                "throwsInBody": false,
+                "inheritedFrom": null,
+                "see": [],
+                "deprecated": null,
+                "attributes": [],
+                "startLine": 74
             }
         ],
         "constants": [
@@ -12073,7 +12240,70 @@
             }
         ],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/DiagnosticLines.php#L30",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/DiagnosticLines.php#L33",
+        "implementedBy": []
+    },
+    {
+        "root": "core",
+        "rootVersion": "working tree",
+        "rootReference": null,
+        "class": "Rasuvaeff\\PropertyTesting\\Runner\\DiagnosticListener",
+        "kind": "class",
+        "isApi": true,
+        "isAbstract": false,
+        "isThrowable": false,
+        "summary": "The always-on diagnostics of a run as a listener, worded once for every\nadapter by DiagnosticLines::ofEvent(): one warning when the corpus\nfails (\"corpus unavailable\") and one when a recorded seed replays\ninconclusively. Unlike TraceListener it is meant to be registered\nwithout `PROPERTY_VERBOSE` — these are the lines a silent corpus used to\nswallow. The engine still never prints: each line goes to the sink the\nadapter hands over.",
+        "description": "```php\n$listeners[] = new DiagnosticListener(static function (DiagnosticLine $line): void {\n    fwrite(STDERR, $line->text . \"\\n\");\n});\n```\n\nException-hardened like \\Rasuvaeff\\PropertyTesting\\Runner\\TraceListener: a failing sink must not\nabort the run it reports on.",
+        "deprecated": null,
+        "see": [],
+        "extensionTags": [],
+        "extends": null,
+        "implements": [
+            "Rasuvaeff\\PropertyTesting\\PropertyListener"
+        ],
+        "attributes": [],
+        "constructorParams": [
+            {
+                "name": "sink",
+                "type": "callable",
+                "description": "Receives each line.",
+                "default": null,
+                "promoted": true,
+                "promotedVisibility": "private",
+                "readonly": true
+            }
+        ],
+        "publicProperties": [],
+        "publicMethods": [
+            {
+                "name": "onEvent",
+                "static": false,
+                "params": [
+                    {
+                        "name": "event",
+                        "type": "\\Rasuvaeff\\PropertyTesting\\Event\\PropertyEvent",
+                        "description": "Any engine event.",
+                        "default": null,
+                        "variadic": false
+                    }
+                ],
+                "returnType": "void",
+                "summary": "Hands the line for an event the diagnostics cover to the sink; ignores the others.",
+                "description": "",
+                "throws": [],
+                "throwsInBody": false,
+                "inheritedFrom": null,
+                "see": [],
+                "deprecated": null,
+                "attributes": [
+                    "Override"
+                ],
+                "startLine": 47
+            }
+        ],
+        "constants": [],
+        "enumCases": [],
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/DiagnosticListener.php#L32",
         "implementedBy": []
     },
     {
@@ -12215,7 +12445,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 73
+                "startLine": 75
             },
             {
                 "name": "discardPercent",
@@ -12230,7 +12460,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 143
+                "startLine": 145
             },
             {
                 "name": "label",
@@ -12253,7 +12483,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 154
+                "startLine": 156
             },
             {
                 "name": "unmetRequirements",
@@ -12268,7 +12498,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 172
+                "startLine": 174
             },
             {
                 "name": "toArray",
@@ -12283,12 +12513,12 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 185
+                "startLine": 187
             }
         ],
         "constants": [],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/DistributionReport.php#L30",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/DistributionReport.php#L32",
         "implementedBy": []
     },
     {
@@ -13851,7 +14081,7 @@
             {
                 "name": "phases",
                 "type": "?list<\\Rasuvaeff\\PropertyTesting\\Runner\\Phase>",
-                "description": "Stages to perform; null means \\Rasuvaeff\\PropertyTesting\\Runner\\Phase::all(). An empty list\nis a configuration error — a run with no phases has nothing to report — and so is a\nlist holding anything other than a \\Rasuvaeff\\PropertyTesting\\Runner\\Phase: an unrecognised stage is not run,\nwhich would report green having checked nothing.",
+                "description": "Stages to perform; null means \\Rasuvaeff\\PropertyTesting\\Runner\\Phase::all(). An empty list\nis a configuration error — a run with no phases has nothing to report — and so is a\nlist holding anything other than a \\Rasuvaeff\\PropertyTesting\\Runner\\Phase: an unrecognised stage is not run,\nwhich would report green having checked nothing. A list without\n\\Rasuvaeff\\PropertyTesting\\Runner\\Phase::Random and \\Rasuvaeff\\PropertyTesting\\Runner\\Phase::Examples is refused for the same reason.",
                 "default": "NULL",
                 "promoted": false,
                 "promotedVisibility": "private",
@@ -13957,7 +14187,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 180
+                "startLine": 187
             }
         ],
         "constants": [],
@@ -14178,12 +14408,12 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 88
+                "startLine": 90
             }
         ],
         "constants": [],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/PropertyRunner.php#L66",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/PropertyRunner.php#L68",
         "implementedBy": []
     },
     {
@@ -14196,7 +14426,7 @@
         "isAbstract": false,
         "isThrowable": false,
         "summary": "A Corpus in Redis, so one falsification is replayed everywhere.",
-        "description": "\\Rasuvaeff\\PropertyTesting\\Runner\\FilesystemCorpus remembers a counterexample for whoever owns that\ndirectory — which, in CI, is a machine that is deleted when the job ends.\nThe same corpus in Redis is shared: a failure found on a laptop replays in\nCI, a failure found in CI replays on the next laptop, and neither had to\ncommit anything.\n\nThe document is byte-identical to the one on disk, so the two backends store\nthe same artifact and moving between them is a copy rather than a migration.\n\n```php\n$corpus = new RedisCorpus(new PhpRedisCorpusClient($redis));\n(new PropertyRunner())->run($definition, $executor, corpus: $corpus);\n```\n\nTwo differences from the filesystem backend are worth knowing before wiring\nit into a suite:\n\n- **a shared corpus is a shared value space.** A values entry is generator\n  output, so anyone who can read the Redis instance can read the inputs that\n  falsified a property. That is the same warning the directory carries, with\n  a wider audience;\n- **writes are optimistic, not locked.** A write re-reads and retries when\n  another writer got there first (\\Rasuvaeff\\PropertyTesting\\Runner\\MAX_ATTEMPTS times), then gives up\n  silently. A corpus is memory, not a ledger: losing one entry to a storm of\n  concurrent writers costs a replay, while throwing would fail a test run\n  that had already passed.",
+        "description": "\\Rasuvaeff\\PropertyTesting\\Runner\\FilesystemCorpus remembers a counterexample for whoever owns that\ndirectory — which, in CI, is a machine that is deleted when the job ends.\nThe same corpus in Redis is shared: a failure found on a laptop replays in\nCI, a failure found in CI replays on the next laptop, and neither had to\ncommit anything.\n\nThe document is byte-identical to the one on disk, so the two backends store\nthe same artifact and moving between them is a copy rather than a migration.\n\n```php\n$corpus = new RedisCorpus(new PhpRedisCorpusClient($redis));\n(new PropertyRunner())->run($definition, $executor, corpus: $corpus);\n```\n\nTwo differences from the filesystem backend are worth knowing before wiring\nit into a suite:\n\n- **a shared corpus is a shared value space.** A values entry is generator\n  output, so anyone who can read the Redis instance can read the inputs that\n  falsified a property. That is the same warning the directory carries, with\n  a wider audience;\n- **writes are optimistic, not locked.** A write re-reads and retries when\n  another writer got there first (\\Rasuvaeff\\PropertyTesting\\Runner\\MAX_ATTEMPTS times), then throws.\n  The runner turns the throw into a `CorpusFailed` event, never a failed\n  property: losing one entry to a storm of concurrent writers costs a\n  replay, and the warning says it happened instead of a `CorpusStored`\n  announcing a document that is not there.",
         "deprecated": null,
         "see": [],
         "extensionTags": {
@@ -14280,7 +14510,7 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 100
+                "startLine": 101
             },
             {
                 "name": "remember",
@@ -14311,7 +14541,12 @@
                 "returnType": "void",
                 "summary": "Records a falsification's counterexample as the newest entry, preferring\nits minimised arguments over the bare seed.",
                 "description": "",
-                "throws": [],
+                "throws": [
+                    {
+                        "type": "\\RuntimeException",
+                        "description": "When every compare-and-set attempt loses the race, or the key holds\nanother format version's document."
+                    }
+                ],
                 "throwsInBody": false,
                 "inheritedFrom": "Rasuvaeff\\PropertyTesting\\Runner\\Corpus",
                 "see": [],
@@ -14319,7 +14554,7 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 128
+                "startLine": 132
             },
             {
                 "name": "prune",
@@ -14346,7 +14581,7 @@
                 "throws": [
                     {
                         "type": "\\RuntimeException",
-                        "description": "When the entry cannot be re-encoded to the key that identifies it."
+                        "description": "When the entry cannot be re-encoded to the key that identifies it, every\ncompare-and-set attempt loses the race, or the key holds another format version's document."
                     }
                 ],
                 "throwsInBody": true,
@@ -14356,7 +14591,7 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 151
+                "startLine": 156
             },
             {
                 "name": "recallTargets",
@@ -14388,7 +14623,7 @@
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 190
+                "startLine": 195
             },
             {
                 "name": "rememberTargets",
@@ -14419,15 +14654,20 @@
                 "returnType": "void",
                 "summary": "Replaces the search document of $id — the pool is the whole truth, so\nno compare-and-set is needed; an empty pool removes the key.",
                 "description": "",
-                "throws": [],
-                "throwsInBody": false,
+                "throws": [
+                    {
+                        "type": "\\RuntimeException",
+                        "description": "When every compare-and-set attempt loses the race."
+                    }
+                ],
+                "throwsInBody": true,
                 "inheritedFrom": null,
                 "see": [],
                 "deprecated": null,
                 "attributes": [
                     "Override"
                 ],
-                "startLine": 206
+                "startLine": 213
             }
         ],
         "constants": [
@@ -14439,7 +14679,7 @@
             }
         ],
         "enumCases": [],
-        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/RedisCorpus.php#L46",
+        "sourceUrl": "https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/RedisCorpus.php#L47",
         "implementedBy": []
     },
     {
@@ -15233,7 +15473,7 @@
             {
                 "name": "domainSize",
                 "type": "?int",
-                "description": "The size of the parameter domain the phase enumerated instead of\nsampling (\\Rasuvaeff\\PropertyTesting\\Runner\\PropertyConfig::$exhaustive); null when it sampled.",
+                "description": "How many inputs the phase enumerated instead of sampling\n(\\Rasuvaeff\\PropertyTesting\\Runner\\PropertyConfig::$exhaustive); null when it sampled. Fewer than\n$declaredDomainSize when a `Gen::filter()` dropped part of the declared domain.",
                 "default": "NULL",
                 "promoted": true,
                 "promotedVisibility": "public",
@@ -15265,6 +15505,15 @@
                 "promoted": true,
                 "promotedVisibility": "public",
                 "readonly": true
+            },
+            {
+                "name": "declaredDomainSize",
+                "type": "?int",
+                "description": "The domain size the generators declared before the walk;\nnull when the phase sampled. Equal to $domainSize unless a filter dropped inputs.",
+                "default": "NULL",
+                "promoted": true,
+                "promotedVisibility": "public",
+                "readonly": true
             }
         ],
         "publicProperties": [],
@@ -15290,7 +15539,7 @@
                 "see": [],
                 "deprecated": null,
                 "attributes": [],
-                "startLine": 75
+                "startLine": 79
             }
         ],
         "constants": [],

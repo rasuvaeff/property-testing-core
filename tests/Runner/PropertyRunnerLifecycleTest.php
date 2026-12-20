@@ -595,8 +595,9 @@ final class PropertyRunnerLifecycleTest
             $corpus,
         );
 
-        // The seed replay gave up. That verdict surfaces as the result, and
-        // the recorded regression is NOT pruned — it was never proven green.
+        // The seed replay gave up: inconclusive, so the recorded regression is
+        // NOT pruned — it was never proven green. The GaveUp here is the
+        // random phase's own verdict on a body that discards everything.
         Assert::instanceOf($result, GaveUp::class);
         Assert::same($corpus->pruned, []);
     }

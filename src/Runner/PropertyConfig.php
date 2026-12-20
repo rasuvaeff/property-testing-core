@@ -50,7 +50,8 @@ final readonly class PropertyConfig
      * @param ?list<Phase> $phases Stages to perform; null means {@see Phase::all()}. An empty list
      *        is a configuration error — a run with no phases has nothing to report — and so is a
      *        list holding anything other than a {@see Phase}: an unrecognised stage is not run,
-     *        which would report green having checked nothing.
+     *        which would report green having checked nothing. A list without
+     *        {@see Phase::Random} and {@see Phase::Examples} is refused for the same reason.
      * @param bool $derandomize Whether an unset $seed is derived from the property's id instead of
      *        drawn at random, so the same property on the same code always selects the same inputs.
      *        An explicit $seed always wins. The derivation lives in {@see PropertyRunner} because
@@ -169,6 +170,12 @@ final readonly class PropertyConfig
 
         if ($path !== null) {
             $this->assertPathIsReplayable($path, $seed, $maxShrinks);
+        }
+
+        // Corpus replay and shrinking only revisit what a checking phase
+        // found; on their own they check nothing and used to pass.
+        if (!$this->runs(Phase::Random) && !$this->runs(Phase::Examples)) {
+            throw new \InvalidArgumentException('Phases must include Phase::Random or Phase::Examples; without either nothing is checked');
         }
     }
 

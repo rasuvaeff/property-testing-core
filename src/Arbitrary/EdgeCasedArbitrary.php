@@ -35,6 +35,12 @@ final readonly class EdgeCasedArbitrary implements Enumerable
 {
     private const BIAS_DENOMINATOR = 5;
 
+    /**
+     * The largest delegate domain {@see domainSize()} enumerates to count the
+     * edge values it lacks; above it the count is an upper bound.
+     */
+    private const EXACT_COUNT_LIMIT = 100_000;
+
     /** @var non-empty-list<T> */
     private array $edgeCases;
 
@@ -71,15 +77,31 @@ final readonly class EdgeCasedArbitrary implements Enumerable
     }
 
     /**
-     * The delegate's domain: the edge values are taken as members of it.
+     * The delegate's domain plus every edge value it does not already hold
+     * (compared with `===`). Counting them means enumerating the delegate, so
+     * above {@see EXACT_COUNT_LIMIT} the answer is an upper bound — every
+     * distinct edge value counted as new — which only a domain far above any
+     * exhaustive budget ever needs.
      */
     #[\Override]
     public function domainSize(): ?int
     {
-        return Domain::sizeOf($this->inner);
+        $inner = Domain::sizeOf($this->inner);
+
+        if ($inner === null) {
+            return null;
+        }
+
+        $extra = $inner <= self::EXACT_COUNT_LIMIT ? count($this->extraEdges()) : count($this->distinctEdges());
+
+        return Domain::plus($inner, $extra);
     }
 
     /**
+     * The edge values the delegate does not hold first, in declaration order
+     * and each once, then the delegate's own domain: an exhaustive walk meets
+     * the boundary first, as a sampled run is biased to.
+     *
      * @throws \LogicException When the delegate has no finite domain ({@see domainSize()} is null).
      */
     #[\Override]
@@ -89,9 +111,58 @@ final readonly class EdgeCasedArbitrary implements Enumerable
             throw new \LogicException('Gen::withEdgeCases(): the inner generator has no finite domain to enumerate');
         }
 
+        foreach ($this->extraEdges() as $index) {
+            yield $this->edge($index);
+        }
+
         foreach ($this->inner->enumerate() as $node) {
             yield $this->wrap($node);
         }
+    }
+
+    /**
+     * The index of the first occurrence of every distinct edge value.
+     *
+     * @return array<int<0, max>, T>
+     */
+    private function distinctEdges(): array
+    {
+        $distinct = [];
+
+        foreach ($this->edgeCases as $index => $edge) {
+            if (!in_array($edge, $distinct, strict: true)) {
+                $distinct[$index] = $edge;
+            }
+        }
+
+        return $distinct;
+    }
+
+    /**
+     * The indexes of the distinct edge values the delegate's domain lacks.
+     *
+     * @return list<int<0, max>>
+     */
+    private function extraEdges(): array
+    {
+        $members = [];
+
+        if ($this->inner instanceof Enumerable) {
+            /** @var Shrinkable<T> $node */
+            foreach ($this->inner->enumerate() as $node) {
+                $members[] = $node->value;
+            }
+        }
+
+        $extra = [];
+
+        foreach ($this->distinctEdges() as $index => $edge) {
+            if (!in_array($edge, $members, strict: true)) {
+                $extra[] = $index;
+            }
+        }
+
+        return $extra;
     }
 
     /**

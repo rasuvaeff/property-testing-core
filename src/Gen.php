@@ -628,15 +628,12 @@ final class Gen
         return new MappedArbitrary(
             new FlatMappedArbitrary(
                 new IntArbitrary($min, $max),
-                static function (mixed $lo) use ($max): TupleArbitrary {
-                    \assert(is_int($lo));
-
+                static function (int $lo) use ($max): TupleArbitrary {
                     return new TupleArbitrary(new ConstantArbitrary($lo), new IntArbitrary($lo, $max));
                 },
             ),
             /** @return array{int, int} */
-            static function (mixed $pair): array {
-                \assert(is_array($pair));
+            static function (array $pair): array {
                 $lo = $pair[0] ?? null;
                 $hi = $pair[1] ?? null;
                 \assert(is_int($lo) && is_int($hi));
@@ -1040,9 +1037,7 @@ final class Gen
 
         return new MappedArbitrary(
             new TupleArbitrary($octet, $octet, $octet, $octet),
-            static function (mixed $octets): string {
-                \assert(is_array($octets));
-
+            static function (array $octets): string {
                 return implode('.', array_map(static fn(mixed $o): string => (string) $o, $octets));
             },
         );
@@ -1071,9 +1066,7 @@ final class Gen
             // Spelled out rather than array_fill()ed: the arity is the contract
             // Ipv6Formatter::format() asserts, not a computed length.
             new TupleArbitrary($group, $group, $group, $group, $group, $group, $group, $group),
-            static function (mixed $groups): string {
-                \assert(is_array($groups));
-
+            static function (array $groups): string {
                 /** @var non-empty-list<int> $groups */
                 return Ipv6Formatter::format($groups);
             },
@@ -1095,9 +1088,8 @@ final class Gen
                 new CharsetStringArbitrary(self::ALNUM, 1, 16),
                 new OneOfArbitrary('com', 'org', 'net', 'io', 'dev'),
             ),
-            static function (mixed $parts): string {
-                \assert(is_array($parts));
-                [$local, $label, $tld] = $parts;
+            static function (array $parts): string {
+                [$local, $label, $tld] = $parts + [null, null, null];
                 \assert(is_string($local) && is_string($label) && is_string($tld));
 
                 return sprintf('%s@%s.%s', $local, $label, $tld);
@@ -1120,9 +1112,8 @@ final class Gen
                 new OneOfArbitrary('com', 'org', 'net', 'io', 'dev'),
                 new ArrayArbitrary(new CharsetStringArbitrary(self::ALNUM, 1, 8), 0, 3),
             ),
-            static function (mixed $parts): string {
-                \assert(is_array($parts));
-                [$scheme, $host, $tld, $segments] = $parts;
+            static function (array $parts): string {
+                [$scheme, $host, $tld, $segments] = $parts + [null, null, null, null];
                 \assert(is_string($scheme) && is_string($host) && is_string($tld) && is_array($segments));
 
                 $path = $segments === []

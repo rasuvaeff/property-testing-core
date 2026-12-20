@@ -20,6 +20,7 @@ Minor, not patch: some properties that used to pass now fail or warn, because th
 - **Fixed:** `ValueRenderer` renders `NAN`, `INF` and `-INF` without the PHP 8.5 coercion warning.
 - **Fixed:** Redis DSN error messages quote the DSN without its query string or fragment: `?password=…` no longer reaches the CI log.
 - `Classify::cover()` refuses a `NAN` threshold.
+- Psalm 7.45: `Gen` closures take the types Psalm infers (`int $lo`, `array $parts`) instead of `mixed` plus a redundant assert, and destructured tuples are padded; `EdgeCasedArbitrary` annotates its enumerated nodes for the lowest supported Psalm (no behaviour change).
 - Docs: `property-testing-sim` in the family table.
 
 ## 1.8.0 — 2026-12-03

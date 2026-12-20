@@ -148,6 +148,7 @@ final readonly class EdgeCasedArbitrary implements Enumerable
         $members = [];
 
         if ($this->inner instanceof Enumerable) {
+            /** @var Shrinkable<T> $node */
             foreach ($this->inner->enumerate() as $node) {
                 $members[] = $node->value;
             }

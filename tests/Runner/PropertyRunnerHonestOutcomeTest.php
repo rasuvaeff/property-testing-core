@@ -49,6 +49,7 @@ use Testo\Test;
 #[Covers(PhaseCounters::class)]
 #[Covers(EdgeCasedArbitrary::class)]
 #[Covers(Percent::class)]
+#[Covers(PropertyConfig::class)]
 final class PropertyRunnerHonestOutcomeTest
 {
     public function anExhaustiveWalkWhoseEveryInputIsDiscardedFails(): void

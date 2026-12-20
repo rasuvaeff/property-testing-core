@@ -86,9 +86,18 @@ final class ValueRenderer
 
     private static function float(float $value): string
     {
-        // (string) already yields 'NAN', 'INF' and '-INF'; only negative zero
-        // needs help — it collapses to "0". Detect it with fdiv() (the `/`
-        // operator throws DivisionByZeroError on a zero divisor).
+        // Non-finite values are named before any cast: PHP 8.5 warns when
+        // (string) coerces NAN. Negative zero collapses to "0" under the cast;
+        // detect it with fdiv() (the `/` operator throws DivisionByZeroError
+        // on a zero divisor).
+        if (is_nan($value)) {
+            return 'NAN';
+        }
+
+        if (is_infinite($value)) {
+            return $value > 0 ? 'INF' : '-INF';
+        }
+
         if ($value === 0.0 && fdiv(1.0, $value) === -INF) {
             return '-0.0';
         }

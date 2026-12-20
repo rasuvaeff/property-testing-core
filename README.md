@@ -27,6 +27,7 @@ shrink it to a minimal counterexample you can actually read.
 | [`rasuvaeff/property-testing-phpunit`](https://github.com/rasuvaeff/property-testing-phpunit) | You test with PHPUnit — a `PropertyTesting` trait with a fluent `forAll()->check()` API |
 | [`rasuvaeff/property-testing-openapi`](https://github.com/rasuvaeff/property-testing-openapi) | You have an OpenAPI document and want property-based contract tests for the API behind it: generated valid and negative requests, an operation suite, and pre-transport validity oracles over [`rasuvaeff/openapi-contract`](https://github.com/rasuvaeff/openapi-contract) |
 | [`rasuvaeff/property-testing-names`](https://github.com/rasuvaeff/property-testing-names) | Your inputs are people: forms, profiles, auth, validators, reports — `Names::first()`/`last()`/`middle()` draw single parts independently, `full()`/`person()` keep every part consistent with one gender; bundled `en` and `ru` datasets, shrinking to the shortest entry |
+| [`rasuvaeff/property-testing-sim`](https://github.com/rasuvaeff/property-testing-sim) | You test code that talks to an unreliable world — retries, outboxes, idempotency keys, leases: deterministic simulation of lost replies, write-then-fail faults and duplicate effects, driven by the same seeds and shrinking |
 
 > **Note:** this package `conflict`s with the frozen `rasuvaeff/property-testing`
 > (2.x) — both ship classes in the `Rasuvaeff\PropertyTesting` namespace, so
@@ -174,7 +175,8 @@ agree — is in the core:
 |---|---|
 | `Environment::fromVariables($variables)` | Parses the `PROPERTY_*` values an adapter read with `getenv()` (`Environment::VARIABLES` lists them, in parse order) and refuses an invalid one naming the variable. `->config(...)` takes the property's own settings, with `PropertyConfig`'s parameters and defaults, and applies the precedence: the environment dials the suite (`runs`, `phases`, `derandomize`, `edgeCases`, `exhaustive`, `searchRuns`), the code pins the property (`seed`, `path`). `->verbose` and `->db` are the trace switch and the corpus DSN |
 | `RunStatistics::of($result)` | The statistics a result carries (`Passed`, `GaveUp`, `CoverageFailed`, `TimeBudgetExceeded`), or null |
-| `DiagnosticLines::of($name, $statistics)` | The lines to print after a run, in a fixed order, each with a `DiagnosticLevel` (`Info` or `Warning`): the excessive-discard warning, the discarded-examples warning, the distribution, one line per `tabulate()` table, what exhaustive mode did, the search report |
+| `DiagnosticLines::of($name, $statistics)` | The lines to print after a run, in a fixed order, each with a `DiagnosticLevel` (`Info` or `Warning`): the excessive-discard warning, the discarded-examples warning, the distribution, one line per `tabulate()` table, what exhaustive mode did (a warning when a filter left fewer inputs than the domain declared), the search report |
+| `DiagnosticLines::ofEvent($name, $event)` / `DiagnosticListener($sink)` | The always-on warnings, one line per event: `corpus unavailable (<operation>): <reason>` for `CorpusFailed`, `replay inconclusive for corpus seed N` for `CorpusReplayInconclusive`. Register `DiagnosticListener` with a `Closure(DiagnosticLine): void` sink **without** `PROPERTY_VERBOSE` — a corpus that fails used to be silent; it swallows its own errors and the sink's |
 | `TraceListener($sink)` | The `PROPERTY_VERBOSE` trace as a listener: one line per attempt's arguments, per attempt's draws, per target improvement and per accepted shrink step, handed to a `Closure(string): void`; it swallows its own errors and the sink's |
 | `FailOnTrialExecutor` | PHP diagnostics as failing runs (see above) |
 | `ValueRenderer::renderArguments($arguments)` | `name=value, name=value`, the form every message prints arguments in |
@@ -327,7 +329,7 @@ through their source domain.
 | `Gen::commands($initialModel, $commandGenerators, $minLength, $maxLength)` | `CommandSequenceArbitrary`, valid command sequences for stateful testing | drops command blocks, then simplifies each command |
 | `Gen::rules($machine, $minLength, $maxLength)` | `RuleSequence` over a rule-based machine class (`#[Rule]`/`#[Precondition]`/`#[Invariant]` methods) — see [Rule-based machines](#rule-based-machines-genrules) | like `commands`: drops steps, then simplifies each step's arguments |
 | `Gen::swarm($arbitrary)` | `SwarmArbitrary`, swarm testing: each case may use only a non-empty subset of the wrapped choice generator's variants (`oneOf`, `elements`, `frequency`, `commands`, `rules`) | inside the subset the case came from — never widening back to the full alphabet |
-| `Gen::forClass($class, $overrides)` | `ClassArbitrary`, instances built from what the constructor declares (an enum, `DateTimeImmutable`, `Random\Engine` and `Random\Randomizer` without overrides are `enum()`, `datetime()`, `randomEngine()`, `randomizer()`, as they are for a parameter) — a [`#[Generate]`](#generators-on-the-parameter-generate) attribute on the parameter, then the docblock psalm type when there is one (`int<0, 100>`, `float<0.0, 1.0>`, `array-key`, `scalar`, `non-empty-string`, `numeric-string`, `lowercase-string`, `non-falsy-string`, `list<LineItem>`, `array{id: int, name?: string}`, `Status\|null`, `'a'\|'b'`; class names resolve through the file's namespace and `use` imports), the native type otherwise. Three spellings are read: `@psalm-param`/`@phpstan-param` win over `@param`, and a `@var` (`@psalm-var`) on the promoted property itself is read when the constructor docblock says nothing about it. A native `float` means `floatBetween(-1e6, 1e6)`. Anything unreadable — a bare `array`, `mixed`, a native union, a docblock type outside the subset, an unknown class name (named in the message) — throws instead of guessing, an override naming no parameter too. A union of enum case literals (`@param Status::A\|Status::B`) is not in the subset: it falls back to the native enum type and draws every case, so narrow it with an override (`'status' => Gen::elements([Status::A, Status::B])`) | through the generated arguments, rebuilding the instance |
+| `Gen::forClass($class, $overrides)` | `ClassArbitrary`, instances built from what the constructor declares (an enum, `DateTimeImmutable`, `Random\Engine` and `Random\Randomizer` without overrides are `enum()`, `datetime()`, `randomEngine()`, `randomizer()`, as they are for a parameter) — a [`#[Generate]`](#generators-on-the-parameter-generate) attribute on the parameter, then the docblock psalm type when there is one (`int<0, 100>`, `float<0.0, 1.0>`, `array-key`, `scalar`, `non-empty-string`, `numeric-string`, `lowercase-string`, `non-falsy-string`, `list<LineItem>`, `array{id: int, name?: string}`, `Status\|null`, `'a'\|'b'`; class names resolve through the file's namespace and `use` imports), the native type otherwise. Three spellings are read: `@psalm-param`/`@phpstan-param` win over `@param`, and a `@var` (`@psalm-var`) on the promoted property itself is read when the constructor docblock says nothing about it. A native `float` means `floatBetween(-1e6, 1e6)`. Anything unreadable — a bare `array`, `mixed`, a native union, a docblock type outside the subset, an unknown class name (named in the message) — throws instead of guessing, an override naming no parameter too. A union of enum case literals (`@param Status::A\|Status::B`) is not in the subset: it falls back to the native enum type and draws every case, so narrow it with an override (`'status' => Gen::elements([Status::A, Status::B])`). `Gen::forClass($class, skipInvalid: true)` discards and redraws an argument set a constructor refuses — the outer one and every nested class-typed parameter's — instead of failing the run (`GenerationExhaustedException` after 100 refusals in a row) | through the generated arguments, rebuilding the instance |
 | `Gen::forParameters($function, $overrides, derive: true)` | not an arbitrary but a map: `array<string, ArbitraryInterface>` for the parameters of a `ReflectionFunctionAbstract` (method or closure), by name in signature order — the `forClass` rules applied to any signature; overrides may be partial, the rest is derived; anything unreadable throws naming the function and the parameter. `derive: false` reads only overrides and `#[Generate]` and refuses a parameter with neither | each entry shrinks through its own generator |
 
 A size or length bound may be `0` (`arrayOf($g, 0, 0)` is always `[]`), so a
@@ -634,18 +636,28 @@ first parameter slowest, each generator's own order (ints ascending, `oneOf`
 as listed, `null` first) — when every parameter's generator implements
 `Enumerable` with a finite domain and the product fits `exhaustiveBudget`. The
 walk is seed-independent, `runs` is ignored in favour of the domain size, a
-discarded input is skipped rather than resampled, and a falsified input
-shrinks through its tree as usual. In-body draws are not parameters: they stay
+discarded input is skipped rather than resampled — the implicit ten-per-run
+discard cap does not apply to a finite walk, an explicit `maxDiscards` does —
+and a falsified input shrinks through its tree as usual. A walk that ends
+without a single check (every input discarded, or a `filter()` that left
+nothing) is `GenerationFailed`, not `Passed`; a `Classify::cover()` gate over
+zero checks is unmet. A property without parameters is not walked: one empty
+tuple is not a domain, so it samples `runs` times. In-body draws are not parameters: they stay
 random inside each input, seeded as always.
 
 `Gen::constant()`, `bool()`, `intBetween()` (and `int()`, at a size no budget
 accepts), `elements()`/`enum()`/`oneOf()`, `nullable()`, `tuple()`,
 `record()`, `map()`, `filter()` (an upper bound — the predicate is applied
-while walking) and `withEdgeCases()` over enumerable sources are `Enumerable`;
+while walking) and `withEdgeCases()` over enumerable sources are `Enumerable`.
+`withEdgeCases()` walks its edge values the source does not already hold
+first, in the listed order and each once (`===`), and counts them in its
+domain size;
 a wrapper over an unbounded source answers `domainSize(): null` and the mode
 declines. When it declines — a parameter without a finite domain, or a domain
 above the budget — the phase samples and `DistributionReport::$exhaustiveDeclined`
-says which; when it walks, `$domainSize` says how many. `toArray()` adds an
+says which; when it walks, `$domainSize` says how many inputs it walked —
+`RunStatistics::$declaredDomainSize` keeps what the generators declared, and
+the diagnostics warn when a filter made the two differ. `toArray()` adds an
 `exhaustive` key in either case, and none when the flag was off. Implement
 `Enumerable` (`domainSize()` + `enumerate()`) on a custom arbitrary to join.
 
@@ -786,6 +798,7 @@ new PropertyConfig();                                          // every phase (t
 |---|---|
 | Empty phase set | `InvalidArgumentException` — a run with no phases has nothing to report |
 | Phase set holding anything but a `Phase` | `InvalidArgumentException` — an unrecognised stage would simply not run, and the property would report green having checked nothing |
+| Phase set without `Random` and without `Examples` | `InvalidArgumentException` — corpus replay and shrinking only revisit what a checking phase found, and on their own used to pass having checked nothing |
 | Phase set without `Shrink` | Exactly `ShrinkMode::Off`; the stricter of the two knobs always wins |
 | `Phase::Corpus` | Gates corpus **replay** only, and composes with `replayRegressions` as an AND; a fresh falsification is still recorded |
 | Phase set without `Random` | Nothing is generated: honest zero statistics (`attempts: 0`, `checks: 0`) and coverage requirements dropped rather than assessed against an empty denominator. The result is `Passed` once the enabled earlier phases pass — a pinned example or a corpus entry that fails still reports its own failure. One exception to "nothing": a corpus **seed** entry replays a whole random phase (at least `runsBeforeFailure + 1` attempts, as many as it takes to reach the recorded failure) even without `Random` — that replay is what the entry is — and those attempts are not the random phase, so they do not appear in the zero statistics of the `Passed` that follows |
@@ -817,7 +830,12 @@ seconds (default `5.0`) for both Predis and ext-redis clients.
 Pass a `Corpus` to `PropertyRunner::run()` and every falsification is recorded;
 recorded failures replay **before** the random phase — one that still fails is
 reported immediately (`RegressionFailed` for a values entry), one that no
-longer fails is pruned. No corpus argument means no replay and no filesystem
+longer fails is pruned. A seed replay that can neither reproduce the failure
+nor pass — it gave up on discards, ran out of budget, missed a coverage gate,
+timed out — is inconclusive: the entry is kept, the property goes on, and a
+`CorpusReplayInconclusive` event says so (one machine's flaky replay used to
+turn every machine sharing the corpus red). A prune that fails is a
+`CorpusFailed`, not a `CorpusPruned`, and recording carries on. No corpus argument means no replay and no filesystem
 access at all.
 
 `FilesystemCorpus` is the built-in implementation: one small JSON file per
@@ -849,9 +867,10 @@ a directory, so a failure found on a laptop replays in CI and a failure found in
 CI replays on the next laptop. It takes a small client seam — `CorpusClient`,
 with `PhpRedisCorpusClient` for `ext-redis` and `PredisCorpusClient` for predis
 — and writes optimistically (read, compare-and-set, retry) rather than under a
-lock, giving up quietly after a few attempts: a corpus is memory, not a ledger,
-and failing a passing test run to record a counterexample would be the wrong
-trade.
+lock, throwing after a few lost attempts. The runner turns that into a
+`CorpusFailed` warning, never a failed property: a corpus is memory, not a
+ledger, and failing a passing test run to record a counterexample would be the
+wrong trade — but a `CorpusStored` for a write that never landed was a lie.
 
 ```php
 $corpus = new RedisCorpus(new PhpRedisCorpusClient($redis));
@@ -914,7 +933,8 @@ IDE integration attaches without any engine change:
 | `ShrinkTried` / `ShrinkAccepted` | Per shrink candidate / per accepted step |
 | `TargetImproved` | A passing run scored a new best on a `Target` label (label, direction, score, previous best, the input) — in the random phase or the search phase |
 | `CorpusReplayed` / `CorpusPruned` / `CorpusStored` | Corpus activity; `CorpusStored` only after a confirmed write |
-| `CorpusFailed` | The corpus threw (a Redis server down, a client error, a filesystem write that could not complete, a search document that could not be read or written); the property went on without it for the rest of the run |
+| `CorpusFailed` | The corpus threw (a Redis server down, a client error, a write that could not complete — `RedisCorpus` too, when its compare-and-set keeps losing or the document is another format version's —, a search document that could not be read or written); the property went on without it (after a failed prune, with it) |
+| `CorpusReplayInconclusive` | A recorded seed replayed to neither a pass nor the failure (seed, the replay's result); the entry is kept |
 
 Events carry engine data only — never framework types. A listener exception
 aborts the run (an observer's failure is an infrastructure failure, not

@@ -37,6 +37,25 @@ final class ValueRendererTest
         yield 'empty list' => [[], '[]'];
     }
 
+    public function nonFiniteFloatsRenderWithoutAWarning(): void
+    {
+        $warnings = [];
+        set_error_handler(static function (int $errno, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        });
+
+        try {
+            $rendered = [ValueRenderer::render(fdiv(0.0, 0.0)), ValueRenderer::render(INF), ValueRenderer::render(-INF), ValueRenderer::render([fdiv(0.0, 0.0)])];
+        } finally {
+            restore_error_handler();
+        }
+
+        Assert::same($rendered, ['NAN', 'INF', '-INF', '[NAN]']);
+        Assert::same($warnings, []);
+    }
+
     public function rendersArgumentsAsNameValuePairsInOrder(): void
     {
         Assert::same(ValueRenderer::renderArguments(['b' => 'x', 'a' => [1, 2], 'draw#1' => null]), 'b="x", a=[1, 2], draw#1=null');

@@ -112,7 +112,8 @@ final class CorpusFactory
 
         throw new \InvalidArgumentException(sprintf(
             'PROPERTY_DB="%s" needs a Redis client: install ext-redis or require predis/predis',
-            $raw,
+            // Without the query: a value there may be a secret, and this goes to the CI log.
+            (string) preg_replace('~[?#].*\z~s', '', $raw),
         ));
     }
 }

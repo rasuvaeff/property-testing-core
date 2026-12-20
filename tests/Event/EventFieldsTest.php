@@ -8,6 +8,7 @@ use Rasuvaeff\PropertyTesting\CounterExample;
 use Rasuvaeff\PropertyTesting\Event\CorpusFailed;
 use Rasuvaeff\PropertyTesting\Event\CorpusPruned;
 use Rasuvaeff\PropertyTesting\Event\CorpusReplayed;
+use Rasuvaeff\PropertyTesting\Event\CorpusReplayInconclusive;
 use Rasuvaeff\PropertyTesting\Event\CorpusStored;
 use Rasuvaeff\PropertyTesting\Event\ExampleFinished;
 use Rasuvaeff\PropertyTesting\Event\ExampleStarted;
@@ -47,6 +48,7 @@ use Testo\Test;
 #[Covers(CorpusPruned::class)]
 #[Covers(CorpusStored::class)]
 #[Covers(CorpusFailed::class)]
+#[Covers(CorpusReplayInconclusive::class)]
 final class EventFieldsTest
 {
     public function propertyStartedAndFinished(): void
@@ -125,6 +127,10 @@ final class EventFieldsTest
         $failure = new \RuntimeException('down');
         $failed = new CorpusFailed('suite::p', 'remember', $failure);
         Assert::same([$failed->propertyId, $failed->operation, $failed->failure], ['suite::p', 'remember', $failure]);
+
+        $result = new \Rasuvaeff\PropertyTesting\Runner\Passed(new \Rasuvaeff\PropertyTesting\Runner\RunStatistics(1, 0, 1, []));
+        $inconclusive = new CorpusReplayInconclusive('suite::p', 7, $result);
+        Assert::same([$inconclusive->propertyId, $inconclusive->seed, $inconclusive->result], ['suite::p', 7, $result]);
     }
 
     public function everyEventIsAPropertyEvent(): void
@@ -133,7 +139,7 @@ final class EventFieldsTest
             PropertyStarted::class, PropertyFinished::class, ExampleStarted::class, ExampleFinished::class,
             RunStarted::class, RunPassed::class, RunDiscarded::class, RunFailed::class,
             ShrinkTried::class, ShrinkAccepted::class,
-            CorpusReplayed::class, CorpusPruned::class, CorpusStored::class, CorpusFailed::class,
+            CorpusReplayed::class, CorpusPruned::class, CorpusStored::class, CorpusFailed::class, CorpusReplayInconclusive::class,
         ] as $event) {
             Assert::true(is_subclass_of($event, PropertyEvent::class), $event);
         }

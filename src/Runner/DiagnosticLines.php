@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Rasuvaeff\PropertyTesting\Runner;
 
+use Rasuvaeff\PropertyTesting\Event\CorpusFailed;
+use Rasuvaeff\PropertyTesting\Event\CorpusReplayInconclusive;
+use Rasuvaeff\PropertyTesting\Event\PropertyEvent;
 use Rasuvaeff\PropertyTesting\ValueRenderer;
 
 /**
@@ -57,6 +60,40 @@ final class DiagnosticLines
             self::exhaustive($name, $statistics),
             self::search($name, $statistics),
         ]));
+    }
+
+    /**
+     * The always-on line for an event, or null for an event that has none: a
+     * corpus that failed (the operation and the first line of the reason) and
+     * a seed replay that could not judge. {@see DiagnosticListener} is the
+     * listener that hands them to an adapter's sink.
+     *
+     * @param string $name The property's display name, as the messages quote it.
+     * @param PropertyEvent $event Any engine event.
+     */
+    public static function ofEvent(string $name, PropertyEvent $event): ?DiagnosticLine
+    {
+        if ($event instanceof CorpusFailed) {
+            return new DiagnosticLine(DiagnosticLevel::Warning, sprintf(
+                'Property "%s" corpus unavailable (%s): %s',
+                $name,
+                $event->operation,
+                explode("\n", $event->failure->getMessage(), 2)[0],
+            ));
+        }
+
+        if ($event instanceof CorpusReplayInconclusive) {
+            $class = $event->result::class;
+
+            return new DiagnosticLine(DiagnosticLevel::Warning, sprintf(
+                'Property "%s" replay inconclusive for corpus seed %d (%s); the entry is kept',
+                $name,
+                $event->seed,
+                substr($class, (int) strrpos($class, '\\') + 1),
+            ));
+        }
+
+        return null;
     }
 
     private static function excessiveDiscards(string $name, RunStatistics $statistics): ?DiagnosticLine
@@ -138,6 +175,15 @@ final class DiagnosticLines
 
     private static function exhaustive(string $name, RunStatistics $statistics): ?DiagnosticLine
     {
+        if ($statistics->domainSize !== null && $statistics->declaredDomainSize !== null && $statistics->domainSize !== $statistics->declaredDomainSize) {
+            return new DiagnosticLine(DiagnosticLevel::Warning, sprintf(
+                'Property "%s" enumerated %d input(s) of a declared domain of %d; the rest were filtered out',
+                $name,
+                $statistics->domainSize,
+                $statistics->declaredDomainSize,
+            ));
+        }
+
         if ($statistics->domainSize !== null) {
             return new DiagnosticLine(DiagnosticLevel::Info, sprintf('Property "%s" enumerated its whole domain of %d input(s)', $name, $statistics->domainSize));
         }

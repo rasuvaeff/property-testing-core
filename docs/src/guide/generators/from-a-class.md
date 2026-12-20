@@ -163,7 +163,9 @@ redrawn by the same [`Gen::filter()`](/guide/controlling-runs/assume-vs-filter)
 every other filtered generator uses, with the same hundred attempts and the
 same `GenerationExhaustedException` at the end. Only exceptions are discarded, never
 `Error`s: a `TypeError` means the generator produced the wrong type, which is a
-bug rather than a rejected value.
+bug rather than a rejected value. The flag reaches every level: a nested
+class-typed parameter whose constructor refuses a draw is redrawn the same
+way, instead of escaping as a `GenerationErrorException`.
 
 ## Cycles and depth
 

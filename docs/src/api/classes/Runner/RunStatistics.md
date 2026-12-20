@@ -32,6 +32,7 @@ __construct(
     ?string $exhaustiveDeclined = NULL,
     ?\Runner\SearchReport $search = NULL,
     int $discardedExamples = 0,
+    ?int $declaredDomainSize = NULL,
 )
 ```
 
@@ -45,10 +46,11 @@ __construct(
 | `$skips` | `int` | `0` | Runs the environment refused (a missing dependency, a skipped lifecycle hook). Counted apart from the discards because they say nothing about the generators, and a report that folded them in would advise narrowing generators that are not at fault. |
 | `$tables` | `array<string,array<array-key,int>>` | `[]` | Per-table, per-tag counts from `Classify::tabulate()` over the passing runs; `array-key` for the reason `$classifications` gives. |
 | `$intersections` | `array<string,array<string,int>>` | `[]` | Per table, how many passing runs hit each pair of its tags together, keyed `tagA & tagB` with the two tags in sorted order. |
-| `$domainSize` | `?int` | `NULL` | The size of the parameter domain the phase enumerated instead of sampling ([`Runner\PropertyConfig`](/api/classes/Runner/PropertyConfig)::$exhaustive); null when it sampled. |
+| `$domainSize` | `?int` | `NULL` | How many inputs the phase enumerated instead of sampling ([`Runner\PropertyConfig`](/api/classes/Runner/PropertyConfig)::$exhaustive); null when it sampled. Fewer than $declaredDomainSize when a `Gen::filter()` dropped part of the declared domain. |
 | `$exhaustiveDeclined` | `?string` | `NULL` | Why an exhaustive run sampled after all — a parameter without a finite domain, or a domain above the budget; null when it enumerated or was never asked to. |
 | `$search` | `?\Runner\SearchReport` | `NULL` | What the targeted search amounted to; null when the property targeted nothing. |
 | `$discardedExamples` | `int` | `0` | Explicit examples (`&lt;method&gt;Examples()`) the body discarded with `Assume::that()`. Such an example counts as passed — the run's verdict does not change — but it checked nothing: after a precondition moves, a pinned case can silently stop pinning anything, and this is the number the adapters warn about. |
+| `$declaredDomainSize` | `?int` | `NULL` | The domain size the generators declared before the walk; null when the phase sampled. Equal to $domainSize unless a filter dropped inputs. |
 
 ## Methods
 

@@ -91,6 +91,14 @@ final readonly class Validating
     }
 }
 
+final readonly class HoldsValidating
+{
+    public function __construct(
+        public Validating $total,
+        public string $id,
+    ) {}
+}
+
 final readonly class DocblockClassTypes
 {
     /**

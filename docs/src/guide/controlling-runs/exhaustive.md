@@ -22,8 +22,16 @@ ascending, `oneOf` as listed, `null` first) — when every parameter's
 generator implements [`Enumerable`](/api/classes/Enumerable) with a finite
 domain and the product of the sizes is at most `exhaustiveBudget` (10 000
 by default). The walk is seed-independent; `runs` is ignored in favour of
-the domain size; a discarded input is skipped rather than resampled; a
-falsified input shrinks through its tree as usual.
+the domain size; a discarded input is skipped rather than resampled (the
+implicit ten-per-run discard cap does not apply to a finite walk; an explicit
+`maxDiscards` does); a falsified input shrinks through its tree as usual.
+
+A walk that ends without a single check — every input discarded by
+`Assume`, or a `Gen::filter()` that left nothing to walk — is
+`GenerationFailed`, not `Passed`: a proof over zero inputs proves nothing. A
+`Classify::cover()` requirement over zero checks is unmet. A property with
+no parameters is not walked at all — one empty tuple is not a domain — and
+samples `runs` times like any other.
 
 ## What is enumerable
 
@@ -37,7 +45,7 @@ falsified input shrinks through its tree as usual.
 | `Gen::tuple()` / `Gen::record()` | the product of the components, first one slowest, saturating |
 | `Gen::map()` | the source's domain, mapped — an upper bound on distinct outputs |
 | `Gen::filter()` | the source's domain, walked through the predicate — the size is an upper bound, the walk may be shorter |
-| `Gen::withEdgeCases()` | the inner domain |
+| `Gen::withEdgeCases()` | the edge values the inner domain does not hold (`===`), first, in the listed order and each once; then the inner domain |
 
 A wrapper over an unbounded source answers `domainSize(): null` and the mode
 declines. Implement `Enumerable` — `domainSize()` and `enumerate()`, the
@@ -63,6 +71,9 @@ silently downgraded:
 | The product exceeds the budget | `the domain has 10000 inputs, above the exhaustive budget of 9999` |
 
 The phase then samples `runs` inputs as usual. When it walked,
-`$domainSize` says how many inputs the domain had. `toArray()` carries an
+`$domainSize` says how many inputs it walked and
+`RunStatistics::$declaredDomainSize` how many the generators declared; when a
+filter made them differ, the diagnostics print a warning instead of "enumerated
+its whole domain". `toArray()` carries an
 `exhaustive` key — `{"domainSize": n}` or `{"declined": "…"}` — in either
 case, and none when the flag was off.

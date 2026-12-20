@@ -57,6 +57,9 @@ final class RegexCompilerTest
         yield 'unbounded lower' => ['a{2,}'];
         yield 'plus' => ['xa+y'];
         yield 'backspace class' => ['[\\b]'];
+        yield 'closing bracket first in a class' => ['[]a]'];
+        yield 'closing bracket first in a negated class' => ['[^]]'];
+        yield 'closing bracket first, then a range' => ['[]-a]'];
     }
 
     #[DataProvider('deterministicPatterns')]
@@ -439,6 +442,8 @@ final class RegexCompilerTest
         yield 'reversed range in unterminated class' => ['[z-a', 'out of order'];
         yield 'unbalanced closing parenthesis' => ['a)', 'Unexpected ")" in regex pattern at position 1'];
         yield 'negated class of every printable character' => ['[^ -~]', 'Regex character class matches no characters'];
+        yield 'empty class' => ['[]', 'Unterminated regex character class'];
+        yield 'empty negated class' => ['[^]', 'Unterminated regex character class'];
         yield 'escape cut off inside a class' => ['[\\', 'Unexpected end of regex pattern'];
 
         foreach (['B', 'A', 'Z', 'z', 'G'] as $assertion) {

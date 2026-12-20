@@ -214,7 +214,8 @@ final class PropertyRunnerExhaustiveTest
         );
 
         Assert::instanceOf($result, Passed::class);
-        Assert::same($result->statistics->domainSize, 10);
+        Assert::same($result->statistics->domainSize, 3);
+        Assert::same($result->statistics->declaredDomainSize, 10);
         Assert::same($result->statistics->checks, 3);
     }
 

@@ -12,6 +12,14 @@ fast feedback, one that no longer fails — or that the property now discards vi
 `Assume::that()` — is pruned. A property accumulates several past failures, so
 fixing the newest one does not lose the older ones.
 
+A seed replay that can neither reproduce the failure nor pass — it gave up on
+discards, ran out of its time budget, missed a `Classify::cover()` gate, timed
+out on an input — is inconclusive. The entry is kept, the property goes on to
+its random phase, and a `CorpusReplayInconclusive` event is emitted (the
+adapters print it as a `replay inconclusive` warning). Failing the property
+there used to turn one machine's flake into a red that every machine sharing
+the corpus saw on every run.
+
 A failure is recorded in one of two ways:
 
 | Entry | When | Replay | Reported as |
@@ -116,15 +124,19 @@ diagnostics and lands in CI logs, so the password goes in
 The engine writes the byte-identical document to either store, so moving a
 corpus between the two is a copy. Redis writes are optimistic rather than
 locked: a write that loses a race re-reads and retries a handful of times, then
-gives up quietly. A corpus is memory, not a ledger — losing one entry to a storm
-of concurrent writers costs a replay, while throwing would fail a run that had
-already passed.
+throws. A corpus is memory, not a ledger — losing one entry to a storm of
+concurrent writers costs a replay — but it is no longer lost in silence.
 
-Neither store can fail the property, but the filesystem one no longer fails in
-silence: a write it cannot complete — the lock file replaced by a symlink, the
-temp path occupied, a full disk, a failed rename, a document held by another
-format version — throws, and the runner reports it as a `CorpusFailed` event.
-`CorpusStored` is emitted only once the document is on disk.
+Neither store can fail the property, and neither fails in silence: a write it
+cannot complete (Redis losing every compare-and-set; on disk the lock file
+replaced by a symlink, the temp path occupied, a full disk, a failed rename;
+in either store a document held by another format version) throws, and the runner reports it as a `CorpusFailed` event.
+`CorpusStored` is emitted only once the document is stored, and `CorpusPruned`
+only once the prune went through — a prune that fails is a `CorpusFailed` and
+recording carries on. Every `CorpusFailed` is printed as one `corpus
+unavailable (<operation>): <reason>` warning without `PROPERTY_VERBOSE`
+([`DiagnosticListener`](/api/classes/Runner/DiagnosticListener)); a DSN in an
+error message never carries its query string.
 
 [`RedisCorpus`](/api/classes/Runner/RedisCorpus) is also usable directly, with
 your own client behind its `CorpusClient` seam;

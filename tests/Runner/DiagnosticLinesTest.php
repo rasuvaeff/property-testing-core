@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace Rasuvaeff\PropertyTesting\Tests\Runner;
 
+use Rasuvaeff\PropertyTesting\Event\CorpusFailed;
+use Rasuvaeff\PropertyTesting\Event\CorpusReplayInconclusive;
+use Rasuvaeff\PropertyTesting\Event\RunPassed;
+use Rasuvaeff\PropertyTesting\GaveUpException;
 use Rasuvaeff\PropertyTesting\Runner\DiagnosticLevel;
 use Rasuvaeff\PropertyTesting\Runner\DiagnosticLine;
 use Rasuvaeff\PropertyTesting\Runner\DiagnosticLines;
+use Rasuvaeff\PropertyTesting\Runner\GaveUp;
 use Rasuvaeff\PropertyTesting\Runner\RunStatistics;
 use Rasuvaeff\PropertyTesting\Runner\SearchReport;
 use Rasuvaeff\PropertyTesting\Runner\TargetDirection;
@@ -29,6 +34,51 @@ final class DiagnosticLinesTest
     {
         Assert::same(DiagnosticLines::of('p', new RunStatistics(attempts: 10, discards: 9, checks: 1, classifications: [])), []);
         Assert::same(DiagnosticLines::of('p', new RunStatistics(attempts: 0, discards: 0, checks: 0, classifications: ['a' => 1], tables: ['t' => ['a' => 1]])), []);
+    }
+
+    public function aWalkOfFewerInputsThanDeclaredIsAWarning(): void
+    {
+        $lines = DiagnosticLines::of('p', new RunStatistics(attempts: 3, discards: 0, checks: 3, classifications: [], domainSize: 3, declaredDomainSize: 10));
+
+        Assert::same(count($lines), 1);
+        Assert::same($lines[0]->level, DiagnosticLevel::Warning);
+        Assert::same($lines[0]->text, 'Property "p" enumerated 3 input(s) of a declared domain of 10; the rest were filtered out');
+    }
+
+    public function aWalkOfTheDeclaredDomainIsInfo(): void
+    {
+        foreach ([4, null] as $declared) {
+            $lines = DiagnosticLines::of('p', new RunStatistics(attempts: 4, discards: 0, checks: 4, classifications: [], domainSize: 4, declaredDomainSize: $declared));
+
+            Assert::same($lines[0]->level, DiagnosticLevel::Info);
+            Assert::same($lines[0]->text, 'Property "p" enumerated its whole domain of 4 input(s)');
+        }
+    }
+
+    public function aCorpusFailureIsAWarningWithTheOperationAndTheReason(): void
+    {
+        $line = DiagnosticLines::ofEvent('p', new CorpusFailed('C::p', 'remember', new \RuntimeException("connection refused\nsecond line")));
+
+        Assert::instanceOf($line, DiagnosticLine::class);
+        Assert::same($line->level, DiagnosticLevel::Warning);
+        Assert::same($line->text, 'Property "p" corpus unavailable (remember): connection refused');
+    }
+
+    public function anInconclusiveReplayIsAWarningNamingTheSeedAndTheOutcome(): void
+    {
+        $line = DiagnosticLines::ofEvent('p', new CorpusReplayInconclusive('C::p', 77, new GaveUp(
+            new GaveUpException('p', 1, 0, 1, 1, 0),
+            new RunStatistics(attempts: 1, discards: 1, checks: 0, classifications: []),
+        )));
+
+        Assert::instanceOf($line, DiagnosticLine::class);
+        Assert::same($line->level, DiagnosticLevel::Warning);
+        Assert::same($line->text, 'Property "p" replay inconclusive for corpus seed 77 (GaveUp); the entry is kept');
+    }
+
+    public function anyOtherEventSaysNothing(): void
+    {
+        Assert::null(DiagnosticLines::ofEvent('p', new RunPassed('C::p', 1, [], [], [], 0)));
     }
 
     public function everyLineInOrder(): void

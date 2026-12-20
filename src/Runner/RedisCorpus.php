@@ -34,10 +34,11 @@ use Rasuvaeff\PropertyTesting\Runner\Redis\CorpusClient;
  *   falsified a property. That is the same warning the directory carries, with
  *   a wider audience;
  * - **writes are optimistic, not locked.** A write re-reads and retries when
- *   another writer got there first ({@see MAX_ATTEMPTS} times), then gives up
- *   silently. A corpus is memory, not a ledger: losing one entry to a storm of
- *   concurrent writers costs a replay, while throwing would fail a test run
- *   that had already passed.
+ *   another writer got there first ({@see MAX_ATTEMPTS} times), then throws.
+ *   The runner turns the throw into a `CorpusFailed` event, never a failed
+ *   property: losing one entry to a storm of concurrent writers costs a
+ *   replay, and the warning says it happened instead of a `CorpusStored`
+ *   announcing a document that is not there.
  *
  * @psalm-import-type Targets from SearchCorpus
  *
@@ -123,6 +124,9 @@ final readonly class RedisCorpus implements Corpus, SearchCorpus
      * @param string $id The property id, as the runner knows it.
      * @param CounterExample $counterExample The failure to record.
      * @param list<string> $parameterNames The property's current parameters, in order.
+     *
+     * @throws \RuntimeException When every compare-and-set attempt loses the race, or the key holds
+     *         another format version's document.
      */
     #[\Override]
     public function remember(string $id, CounterExample $counterExample, array $parameterNames): void
@@ -145,7 +149,8 @@ final readonly class RedisCorpus implements Corpus, SearchCorpus
      * @param string $id The property id, as the runner knows it.
      * @param CorpusEntry $entry The entry whose replay no longer fails.
      *
-     * @throws \RuntimeException When the entry cannot be re-encoded to the key that identifies it.
+     * @throws \RuntimeException When the entry cannot be re-encoded to the key that identifies it, every
+     *         compare-and-set attempt loses the race, or the key holds another format version's document.
      */
     #[\Override]
     public function prune(string $id, CorpusEntry $entry): void
@@ -201,6 +206,8 @@ final readonly class RedisCorpus implements Corpus, SearchCorpus
      * @param string $id The property id.
      * @param Targets $targets The pool, by label.
      * @param list<string> $parameterNames The property method's current parameters, in order.
+     *
+     * @throws \RuntimeException When every compare-and-set attempt loses the race.
      */
     #[\Override]
     public function rememberTargets(string $id, array $targets, array $parameterNames): void
@@ -213,6 +220,12 @@ final readonly class RedisCorpus implements Corpus, SearchCorpus
                 return;
             }
         }
+
+        throw new \RuntimeException(sprintf(
+            'The search document of property "%s" could not be written: %d compare-and-set attempts lost the race',
+            $id,
+            self::MAX_ATTEMPTS,
+        ));
     }
 
     /**
@@ -228,8 +241,13 @@ final readonly class RedisCorpus implements Corpus, SearchCorpus
             $stored = $this->client->get($key);
 
             if ($stored !== null && CorpusDocument::isForeignFormat($stored, FilesystemCorpus::FORMAT_VERSION)) {
-                // Another format version's memory; leave it to that version.
-                return;
+                // Another format version's memory; leave it to that version —
+                // and say so, as FilesystemCorpus does: a quiet return here
+                // made the runner announce CorpusStored for nothing.
+                throw new \RuntimeException(sprintf(
+                    'The corpus document of property "%s" was written by another format version and is left as it is',
+                    $id,
+                ));
             }
 
             $entries = $change($stored === null ? [] : CorpusDocument::decode($stored, FilesystemCorpus::FORMAT_VERSION));
@@ -242,6 +260,12 @@ final readonly class RedisCorpus implements Corpus, SearchCorpus
                 return;
             }
         }
+
+        throw new \RuntimeException(sprintf(
+            'The corpus document of property "%s" could not be written: %d compare-and-set attempts lost the race',
+            $id,
+            self::MAX_ATTEMPTS,
+        ));
     }
 
     /**

@@ -12,6 +12,7 @@ use Rasuvaeff\PropertyTesting\DeadlineExceededException;
 use Rasuvaeff\PropertyTesting\Event\CorpusFailed;
 use Rasuvaeff\PropertyTesting\Event\CorpusPruned;
 use Rasuvaeff\PropertyTesting\Event\CorpusReplayed;
+use Rasuvaeff\PropertyTesting\Event\CorpusReplayInconclusive;
 use Rasuvaeff\PropertyTesting\Event\CorpusStored;
 use Rasuvaeff\PropertyTesting\Event\ExampleFinished;
 use Rasuvaeff\PropertyTesting\Event\ExampleStarted;
@@ -33,6 +34,7 @@ use Rasuvaeff\PropertyTesting\Internal\Descent;
 use Rasuvaeff\PropertyTesting\Internal\Domain;
 use Rasuvaeff\PropertyTesting\Internal\DrawContext;
 use Rasuvaeff\PropertyTesting\Internal\FailureIdentity;
+use Rasuvaeff\PropertyTesting\Internal\Percent;
 use Rasuvaeff\PropertyTesting\Internal\PhaseContext;
 use Rasuvaeff\PropertyTesting\Internal\PhaseCounters;
 use Rasuvaeff\PropertyTesting\Internal\ReplayVerdict;
@@ -190,18 +192,32 @@ final readonly class PropertyRunner
                     $replayRuns = max($runs, ($entry->runsBeforeFailure ?? -1) + 1);
                     $replay = $this->runPhase($property, $executor, new Random($entry->seed, $entry->edgeCases), $entry->seed, $replayRuns, $this->maxDiscards($config->maxDiscards, $replayRuns), $this->maxSkips($config->maxDiscards, $replayRuns), $listeners, null, new PhaseCounters($domainSize, $exhaustiveDeclined, $discardedExamples));
 
-                    if ($replay->failure() instanceof \Throwable) {
+                    if ($replay instanceof Falsified) {
                         return $this->finish($listeners, $property->id, $replay, $this->assessedCoverage($replay));
+                    }
+
+                    if (!$replay instanceof Passed) {
+                        // Gave up, ran out of budget, missed a coverage gate:
+                        // the replay could not say whether the recorded
+                        // failure is still there. Failing the property here
+                        // turned one machine's flake into a red every machine
+                        // sharing the corpus saw forever; pruning would forget
+                        // a regression nobody proved healed. Keep the entry
+                        // and say so.
+                        $this->emit($listeners, new CorpusReplayInconclusive($property->id, $entry->seed, $replay));
+
+                        continue;
                     }
                 }
 
-                if ($corpus instanceof Corpus && !$this->corpusCall($listeners, $property->id, 'prune', static function () use ($corpus, $property, $entry): void {
+                // A failed prune is reported as CorpusFailed and the entry
+                // simply stays; the corpus stays in use, so a fresh
+                // counterexample below is still recorded.
+                if ($corpus instanceof Corpus && $this->corpusCall($listeners, $property->id, 'prune', static function () use ($corpus, $property, $entry): void {
                     $corpus->prune($property->id, $entry);
                 })) {
-                    $corpus = null;
+                    $this->emit($listeners, new CorpusPruned($property->id, $entry->isValues(), $entry->seed));
                 }
-
-                $this->emit($listeners, new CorpusPruned($property->id, $entry->isValues(), $entry->seed));
             }
         }
 
@@ -249,6 +265,13 @@ final readonly class PropertyRunner
      */
     private function exhaustiveDomain(PropertyDefinition $property, int $budget): array
     {
+        // One empty tuple is not a domain worth walking: it would check the
+        // property once whatever runs says. Sample instead, silently — the
+        // in-body draws are what varies.
+        if ($property->parameterNames === []) {
+            return [null, null];
+        }
+
         foreach ($property->parameterNames as $name) {
             if (Domain::sizeOf($property->generators[$name]) === null) {
                 return [null, sprintf('parameter "%s" has no finite domain to enumerate', $name)];
@@ -384,6 +407,15 @@ final readonly class PropertyRunner
     ): PropertyResult {
         $budgetMs = $property->config->budgetMs;
         $pool = new SearchPool();
+
+        // The implicit discard cap is a sampling allowance — ten per run — and
+        // a finite walk is not sampling: a legitimately discarded input is
+        // skipped, not redrawn, so the walk goes to the end of its domain. An
+        // explicit maxDiscards is the caller's dial and still applies.
+        if ($counters->domainSize !== null && $property->config->maxDiscards === null) {
+            $maxDiscards = PHP_INT_MAX;
+        }
+
         $phase = new PhaseContext($property, $executor, $random, $seed, $counters, $pool, $listeners, $path, $runs, $maxDiscards, $maxSkips);
         $phaseStart = $this->clock->nanoseconds();
 
@@ -418,13 +450,35 @@ final readonly class PropertyRunner
 
                 return new GenerationFailed($exhausted);
             } catch (\Throwable $error) {
-                throw $this->generationError($property, $seed, $counters, $error);
+                throw $this->generationError($property, $seed, $counters, $error, $listeners);
             }
 
             $verdict = $this->attempt($phase, $trees);
 
             if ($verdict instanceof PropertyResult) {
                 return $verdict;
+            }
+        }
+
+        if ($enumeration instanceof \Generator) {
+            $counters->walked = $counters->attempts;
+
+            // A walk that ran to its end without one check verified nothing:
+            // every input discarded, or a filter that left none to walk.
+            if ($counters->checks === 0) {
+                Classify::flushRun();
+                Classify::flushRequirements();
+
+                return new GenerationFailed(new GenerationExhaustedException(
+                    'Exhaustive enumeration',
+                    $counters->attempts,
+                    sprintf(
+                        'the walk over property "%s" produced no check (%d discarded%s); a passing verdict would have checked nothing',
+                        $property->name,
+                        $counters->discards,
+                        $counters->skips > 0 ? sprintf(', %d skipped', $counters->skips) : '',
+                    ),
+                ));
             }
         }
 
@@ -720,7 +774,7 @@ final readonly class PropertyRunner
 
                 return new GenerationFailed($exhausted);
             } catch (\Throwable $error) {
-                throw $this->generationError($property, $phase->seed, $counters, $error);
+                throw $this->generationError($property, $phase->seed, $counters, $error, $listeners);
             }
 
             ++$evaluations;
@@ -770,7 +824,7 @@ final readonly class PropertyRunner
         $unmet = [];
         foreach ($requirements as $label => $minPercent) {
             $count = $classifications[$label] ?? 0;
-            $percent = ((float) $count / (float) $checks) * 100.0;
+            $percent = Percent::of($count, $checks);
 
             if ($percent < $minPercent) {
                 $unmet[] = sprintf(
@@ -825,17 +879,26 @@ final readonly class PropertyRunner
      * stays reproducible; the per-run statics are drained first, as on every
      * other exit.
      */
-    private function generationError(PropertyDefinition $property, int $seed, PhaseCounters $counters, \Throwable $error): GenerationErrorException
+    /**
+     * @param list<PropertyListener> $listeners
+     */
+    private function generationError(PropertyDefinition $property, int $seed, PhaseCounters $counters, \Throwable $error, array $listeners): GenerationErrorException
     {
         Classify::flushRequirements();
         Target::flushDirections();
 
-        return new GenerationErrorException(
+        $exception = new GenerationErrorException(
             propertyName: $property->name,
             seed: $seed,
             attempt: $counters->attempts + 1,
             previous: $error,
         );
+
+        // The run ends here as surely as through finish(): listeners hear it,
+        // with the exception as the failure and no counters to report.
+        $this->emit($listeners, new PropertyFinished($property->id, $exception));
+
+        return $exception;
     }
 
     /**

@@ -74,7 +74,7 @@ final readonly class ClassArbitrary implements ArbitraryInterface
         private bool $skipInvalid = false,
         int $maxDepth = 3,
     ) {
-        $this->arguments = ParameterGenerators::forConstructor($this->class, $overrides, $maxDepth, [$this->class]);
+        $this->arguments = ParameterGenerators::forConstructor($this->class, $overrides, $maxDepth, [$this->class], $this->skipInvalid);
         // Built once: instantiation sits on the generation hot path, and with
         // skipInvalid every drawn argument set goes through it at least twice.
         $this->reflection = new \ReflectionClass($this->class);

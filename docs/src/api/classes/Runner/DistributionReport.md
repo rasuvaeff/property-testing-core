@@ -9,7 +9,7 @@ description: "What the random phase actually generated, as data: every \\Rasuvae
 
 `Rasuvaeff\PropertyTesting\Runner\DistributionReport`
 
-**Class** — **Package:** [property-testing-core](https://github.com/rasuvaeff/property-testing-core) — [Source](https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/DistributionReport.php#L30) — **Version:** working tree
+**Class** — **Package:** [property-testing-core](https://github.com/rasuvaeff/property-testing-core) — [Source](https://github.com/rasuvaeff/property-testing-core/blob/master/src/Runner/DistributionReport.php#L32) — **Version:** working tree
 
 What the random phase actually generated, as data: every
 [`Classify`](/api/classes/Classify) label with its share, every

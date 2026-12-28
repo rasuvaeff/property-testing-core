@@ -204,6 +204,21 @@ make release-check
 - Psalm 6.16 crashes on the `NAN` constant in `src/` —
   `ValueCodec::decodeFloat()` computes it with `fdiv(0.0, 0.0)` for that
   reason.
+- **`ArbitraryInterface`, `Shrinkable` and `Enumerable` carry a template
+  default (`@template TValue = mixed`) — keep it.** Psalm >= 7.46 reports a
+  generic named without type arguments in a parameter, return or property
+  declaration as `MissingTypeArguments` (an error at levels 1–2), and a bare
+  `ArbitraryInterface` is how the whole family writes "any generator"
+  (`array<string, ArbitraryInterface>` in every adapter and consumer
+  docblock). The default keeps those valid; passing a typed
+  `ArbitraryInterface<int>` where the bare name is declared stays clean. The
+  templates must stay invariant: `Swarmable<TValue>` is invariant and
+  `OneOfArbitrary` `@implements` it, so `@template-covariant TValue` on the
+  core types is rejected (`InvalidTemplateParam`). A new generic needs type
+  arguments at every declaration or a default of its own. `ArrayArbitrary`
+  restates `tree()`'s signature on its first-class callable because Psalm
+  >= 7.47 resolves the class template to `mixed` there; keep that annotation
+  in step with `tree()`.
 - `Gen::filter()` retries up to 100 times then throws `GenerationExhaustedException`;
   the runner catches it at the generation step and reports `GenerationFailed`.
   **Any other throwable at the generation step** (a buggy `map`/`flatMap`

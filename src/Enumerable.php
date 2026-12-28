@@ -24,7 +24,7 @@ namespace Rasuvaeff\PropertyTesting;
  * `Gen::record()`, `Gen::map()`, `Gen::filter()` and `Gen::withEdgeCases()`
  * over enumerable sources.
  *
- * @template TValue
+ * @template TValue = mixed
  * @extends ArbitraryInterface<TValue>
  * @api
  */

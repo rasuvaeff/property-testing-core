@@ -79,8 +79,14 @@ final readonly class ArrayArbitrary implements ArbitraryInterface
             }
 
             // 2. Then elements: shrink one element at a time through its own tree,
-            //    keeping the array length fixed.
-            foreach (ComponentShrinks::of($elements, $this->tree(...)) as $candidate) {
+            //    keeping the array length fixed. Psalm >= 7.47 resolves the class
+            //    template to `mixed` inside a first-class callable, which then no
+            //    longer matches what ComponentShrinks::of() infers from $elements;
+            //    the annotation restates tree()'s declared signature.
+            /** @var \Closure(list<Shrinkable<TElement>>): Shrinkable<list<TElement>> $rebuild */
+            $rebuild = $this->tree(...);
+
+            foreach (ComponentShrinks::of($elements, $rebuild) as $candidate) {
                 yield $candidate;
             }
         });

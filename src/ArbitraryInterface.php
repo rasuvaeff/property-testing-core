@@ -18,7 +18,7 @@ namespace Rasuvaeff\PropertyTesting;
  * and re-apply their transformation; implementations never need to invert a
  * transformed value.
  *
- * @template TValue The type of the generated value
+ * @template TValue = mixed The type of the generated value
  * @api
  */
 interface ArbitraryInterface

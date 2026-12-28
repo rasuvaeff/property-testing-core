@@ -609,6 +609,8 @@ final class RegexCompiler
 
     /**
      * @param list<string> $set
+     *
+     * @return OneOfArbitrary<string>
      */
     private function oneOf(array $set): OneOfArbitrary
     {

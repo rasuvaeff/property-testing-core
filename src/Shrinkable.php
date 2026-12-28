@@ -22,7 +22,7 @@ use Closure;
  * Children are produced lazily (the closure runs only when the runner asks),
  * so building a node costs nothing until shrinking actually happens.
  *
- * @template TValue The type of the carried value
+ * @template TValue = mixed The type of the carried value
  * @api
  */
 final readonly class Shrinkable

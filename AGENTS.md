@@ -69,6 +69,15 @@ make release-check
 
 ## Invariants & gotchas
 
+- **Where the engine lives.** `PropertyRunner` orders the phases and owns the
+  exit (`finish()`); the work is in `Internal\`: `FixedInputs` (examples and
+  recorded values), `CorpusSession` (every corpus call and its failure),
+  `RandomPhase` (sampling or `ExhaustiveWalk`, then the verdict), `CheckLoop`
+  (one input: budget, body, accounting, exits), `TargetSearch`, `Shrinker` and
+  `PathReplay` over `ShrinkTrials`. A corpus fails in two scopes: a `recall()`
+  that threw drops it for the whole run, a `recallTargets()` that threw for the
+  search only. The clock is read in a fixed order; an extra reading moves
+  budgets and elapsed times.
 - **The engine is env-free.** `PropertyRunner` reads no environment; adapters
   resolve `PROPERTY_RUNS`/`PROPERTY_SEED`/`PROPERTY_VERBOSE`/`PROPERTY_DB`
   into a `PropertyConfig` and a `Corpus`. Core parses, never reads:
@@ -101,7 +110,7 @@ make release-check
   guards (seed-vs-values, parameter names, `SEQUENCE_EPOCH`) do not apply to
   it and must not be made to; it is replaced whole after every search phase.
 - **Exhaustive mode decides once, before any phase**, in
-  `PropertyRunner::exhaustiveDomain()`: either every parameter's generator
+  `Internal\ExhaustiveWalk::decide()`: either every parameter's generator
   is `Enumerable` with a finite domain and the product fits the budget, or
   the reason goes on `RunStatistics::$exhaustiveDeclined`. The walk
   (`Internal\Domain::cartesian()`) is seed-independent by construction and a
@@ -171,11 +180,14 @@ make release-check
   arrives on a stack of a different height on every input, and a criterion that
   noticed would refuse every smaller candidate and report the input it started
   from. When the place is unknown on either side, the class is the whole
-  identity, deliberately — the pre-1.1 behaviour, not a stall.
+  identity, deliberately — the pre-1.1 behaviour, not a stall. The bound is the
+  file of `PropertyRunner`, not of `Internal\Shrinker`: the original failure is
+  raised below the check loop and a candidate's below the shrinker, and the
+  entry point is the only engine frame both stacks share.
 - In-body draw shrinking is replay-tape-based and intentionally does NOT
   re-validate replayed nodes (fast-check `gen()` model). A regrown tape breaks
   the finite-tree termination argument, so accepted steps are capped by
-  `PropertyRunner::MAX_DRAW_SHRINK_STEPS` whenever the tape is non-empty. Do
+  `Internal\Shrinker::MAX_DRAW_SHRINK_STEPS` whenever the tape is non-empty. Do
   not remove the cap or add re-validation.
 - **The regression corpus must never replay a different input than it
   recorded.** Three guards enforce that: (1) a counterexample carrying
@@ -226,8 +238,8 @@ make release-check
   `GenerationErrorException` carrying the phase's seed and the 1-based attempt,
   the original as `previous` (#185). It is deliberately not a `PropertyResult`:
   the closed hierarchy stays closed, and the body never ran on that input.
-  Both catches sit in `runPhase()` and `search()`; a new generation site needs
-  both. A throw inside a shrink candidate's map is not this case — the
+  Both catches sit in `Internal\RandomPhase::run()` and
+  `Internal\TargetSearch::run()`; a new generation site needs both. A throw inside a shrink candidate's map is not this case — the
   candidate is simply not accepted.
   Sized collections (`uniqueArrayOf`, `dictOf`, `commands`) guarantee their
   minimum or throw — never return a too-small value.

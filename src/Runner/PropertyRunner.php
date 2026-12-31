@@ -4,45 +4,23 @@ declare(strict_types=1);
 
 namespace Rasuvaeff\PropertyTesting\Runner;
 
-use Rasuvaeff\PropertyTesting\ArbitraryInterface;
 use Rasuvaeff\PropertyTesting\Classify;
-use Rasuvaeff\PropertyTesting\CounterExample;
-use Rasuvaeff\PropertyTesting\CoverageViolationException;
-use Rasuvaeff\PropertyTesting\DeadlineExceededException;
 use Rasuvaeff\PropertyTesting\Event\CorpusReplayed;
 use Rasuvaeff\PropertyTesting\Event\CorpusReplayInconclusive;
 use Rasuvaeff\PropertyTesting\Event\PropertyFinished;
 use Rasuvaeff\PropertyTesting\Event\PropertyNotExercised;
 use Rasuvaeff\PropertyTesting\Event\PropertyStarted;
-use Rasuvaeff\PropertyTesting\Event\RunDiscarded;
-use Rasuvaeff\PropertyTesting\Event\RunFailed;
-use Rasuvaeff\PropertyTesting\Event\RunPassed;
-use Rasuvaeff\PropertyTesting\Event\RunStarted;
-use Rasuvaeff\PropertyTesting\Event\TargetImproved;
-use Rasuvaeff\PropertyTesting\GaveUpException;
-use Rasuvaeff\PropertyTesting\GenerationErrorException;
-use Rasuvaeff\PropertyTesting\GenerationExhaustedException;
 use Rasuvaeff\PropertyTesting\Internal\CorpusSession;
 use Rasuvaeff\PropertyTesting\Internal\DrawContext;
-use Rasuvaeff\PropertyTesting\Internal\DrawnInput;
 use Rasuvaeff\PropertyTesting\Internal\ExhaustiveWalk;
 use Rasuvaeff\PropertyTesting\Internal\FixedInputs;
 use Rasuvaeff\PropertyTesting\Internal\Listeners;
-use Rasuvaeff\PropertyTesting\Internal\PathReplay;
-use Rasuvaeff\PropertyTesting\Internal\Percent;
-use Rasuvaeff\PropertyTesting\Internal\PhaseContext;
 use Rasuvaeff\PropertyTesting\Internal\PhaseCounters;
+use Rasuvaeff\PropertyTesting\Internal\RandomPhase;
 use Rasuvaeff\PropertyTesting\Internal\ReplayVerdict;
-use Rasuvaeff\PropertyTesting\Internal\SearchPool;
-use Rasuvaeff\PropertyTesting\Internal\Shrinker;
-use Rasuvaeff\PropertyTesting\Internal\ShrinkTrials;
-use Rasuvaeff\PropertyTesting\PathViolationException;
 use Rasuvaeff\PropertyTesting\PropertyListener;
-use Rasuvaeff\PropertyTesting\PropertyViolationException;
 use Rasuvaeff\PropertyTesting\Random;
-use Rasuvaeff\PropertyTesting\Shrinkable;
 use Rasuvaeff\PropertyTesting\Target;
-use Rasuvaeff\PropertyTesting\TimeBudgetExceededException;
 
 /**
  * The framework-agnostic property engine: runs the explicit examples, replays
@@ -62,14 +40,15 @@ use Rasuvaeff\PropertyTesting\TimeBudgetExceededException;
  */
 final readonly class PropertyRunner
 {
-    private Clock $clock;
-
     private FixedInputs $fixedInputs;
+
+    private RandomPhase $randomPhase;
 
     public function __construct(?Clock $clock = null)
     {
-        $this->clock = $clock ?? new MonotonicClock();
-        $this->fixedInputs = new FixedInputs($this->clock);
+        $clock ??= new MonotonicClock();
+        $this->fixedInputs = new FixedInputs($clock);
+        $this->randomPhase = new RandomPhase($clock);
     }
 
     /**
@@ -186,7 +165,7 @@ final readonly class PropertyRunner
                     // entry's mode, not the current configuration's: a suite
                     // that switched modes since must still see its regression.
                     $replayRuns = max($runs, ($entry->runsBeforeFailure ?? -1) + 1);
-                    $replay = $this->runPhase($property, $executor, new Random($entry->seed, $entry->edgeCases), $entry->seed, $replayRuns, $this->maxDiscards($config->maxDiscards, $replayRuns), $this->maxSkips($config->maxDiscards, $replayRuns), $listeners, null, new PhaseCounters($domainSize, $exhaustiveDeclined, $discardedExamples));
+                    $replay = $this->randomPhase->run($property, $executor, new Random($entry->seed, $entry->edgeCases), $entry->seed, $replayRuns, $this->maxDiscards($config->maxDiscards, $replayRuns), $this->maxSkips($config->maxDiscards, $replayRuns), $listeners, null, new PhaseCounters($domainSize, $exhaustiveDeclined, $discardedExamples));
 
                     if ($replay instanceof Falsified) {
                         return $this->finish($listeners, $property->id, $replay, $this->assessedCoverage($replay));
@@ -233,7 +212,7 @@ final readonly class PropertyRunner
             )), coverageAssessed: false);
         }
 
-        $result = $this->runPhase($property, $executor, new Random($seed, $config->edgeCases), $seed, $runs, $maxDiscards, $maxSkips, $listeners, $config->path, new PhaseCounters($domainSize, $exhaustiveDeclined, $discardedExamples), $session);
+        $result = $this->randomPhase->run($property, $executor, new Random($seed, $config->edgeCases), $seed, $runs, $maxDiscards, $maxSkips, $listeners, $config->path, new PhaseCounters($domainSize, $exhaustiveDeclined, $discardedExamples), $session);
 
         if ($result instanceof Falsified) {
             $session->remember($result->counterExample());
@@ -318,490 +297,4 @@ final readonly class PropertyRunner
     {
         return $result instanceof Passed || $result instanceof CoverageFailed;
     }
-
-    /**
-     * The random-input phase: generate until the required number of successful
-     * checks has completed, shrink the first falsifying run into a
-     * {@see Falsified} result, otherwise assess the {@see Classify::cover()}
-     * requirements. Runs once per seed, so the regression-replay phase can
-     * re-run it with a recorded seed.
-     *
-     * @param ?string $path The descent to follow instead of searching for one; null searches.
-     *        Passed in rather than read off the config because a corpus seed replay is a
-     *        different run from the one the path was recorded on.
-     */
-    private function runPhase(
-        PropertyDefinition $property,
-        TrialExecutor $executor,
-        Random $random,
-        int $seed,
-        int $runs,
-        int $maxDiscards,
-        int $maxSkips,
-        Listeners $listeners,
-        ?string $path,
-        PhaseCounters $counters,
-        ?CorpusSession $session = null,
-    ): PropertyResult {
-        $budgetMs = $property->config->budgetMs;
-        $pool = new SearchPool();
-
-        // The implicit discard cap is a sampling allowance — ten per run — and
-        // a finite walk is not sampling: a legitimately discarded input is
-        // skipped, not redrawn, so the walk goes to the end of its domain. An
-        // explicit maxDiscards is the caller's dial and still applies.
-        if ($counters->domainSize !== null && $property->config->maxDiscards === null) {
-            $maxDiscards = PHP_INT_MAX;
-        }
-
-        $phase = new PhaseContext($property, $executor, $random, $seed, $counters, $pool, $listeners, $path, $runs, $maxDiscards, $maxSkips);
-        $phaseStart = $this->clock->nanoseconds();
-
-        // An enumerated domain is walked to its end regardless of $runs — a
-        // discarded input is skipped, not resampled — and the walk is the
-        // same for every seed; the seed still drives the in-body draws.
-        $enumeration = $counters->domainSize === null ? null : ExhaustiveWalk::over($property);
-
-        while ($enumeration instanceof \Generator ? $enumeration->valid() : $counters->checks < $runs) {
-            $overrun = $this->budgetExceeded($property, $budgetMs, $phaseStart, $runs, $counters);
-
-            if ($overrun instanceof PropertyResult) {
-                return $overrun;
-            }
-
-            try {
-                if (!$enumeration instanceof \Generator) {
-                    $trees = $this->generate($property->generators, $property->parameterNames, $random);
-                } else {
-                    // Keyed by parameter name already — the cartesian walk
-                    // keeps the keys it was given, in their order.
-                    /** @var array<string, Shrinkable> $trees */
-                    $trees = $enumeration->current() ?? throw new \LogicException('The enumeration ended while still valid');
-                    $enumeration->next();
-                }
-            } catch (GenerationExhaustedException $exhausted) {
-                // A generator could not produce a valid value (e.g. Gen::filter()
-                // whose predicate rejected every draw). Report it as a clean
-                // failure rather than let it crash the run as an uncaught error.
-                Classify::flushRun();
-                Classify::flushRequirements();
-
-                return new GenerationFailed($exhausted);
-            } catch (\Throwable $error) {
-                throw $this->generationError($property, $seed, $counters, $error, $listeners);
-            }
-
-            $verdict = $this->attempt($phase, $trees);
-
-            if ($verdict instanceof PropertyResult) {
-                return $verdict;
-            }
-        }
-
-        if ($enumeration instanceof \Generator) {
-            $counters->walked = $counters->attempts;
-
-            // A walk that ran to its end without one check verified nothing:
-            // every input discarded, or a filter that left none to walk.
-            if ($counters->checks === 0) {
-                Classify::flushRun();
-                Classify::flushRequirements();
-
-                return new GenerationFailed(new GenerationExhaustedException(
-                    'Exhaustive enumeration',
-                    $counters->attempts,
-                    sprintf(
-                        'the walk over property "%s" produced no check (%d discarded%s); a passing verdict would have checked nothing',
-                        $property->name,
-                        $counters->discards,
-                        $counters->skips > 0 ? sprintf(', %d skipped', $counters->skips) : '',
-                    ),
-                ));
-            }
-        }
-
-        // The search phase: opt-in, and only for a body that targeted
-        // something. Every input it evaluates is a check like the random
-        // phase's — the same accounting, the same budgets, the same exits.
-        $search = null;
-
-        if ($property->config->searchRuns > 0 && Target::directions() !== []) {
-            $verdict = $this->search($phase, $budgetMs, $phaseStart, $session);
-
-            if ($verdict instanceof PropertyResult) {
-                return $verdict;
-            }
-
-            $search = $verdict;
-        }
-
-        $requirements = Classify::flushRequirements();
-
-        $statistics = $counters->statistics($requirements, $search);
-        $violation = $this->coverageViolation($property->name, $requirements, $counters->classifications, $counters->checks);
-
-        if ($violation instanceof CoverageViolationException) {
-            return new CoverageFailed($violation, $statistics);
-        }
-
-        return new Passed($statistics);
-    }
-
-    /**
-     * The phase's wall-clock cap, checked before every attempt: once it runs
-     * out, completing the remaining checks would only overrun further, so the
-     * property fails instead of silently checking less.
-     */
-    private function budgetExceeded(PropertyDefinition $property, ?int $budgetMs, int $phaseStart, int $runs, PhaseCounters $counters): ?PropertyResult
-    {
-        if ($budgetMs === null) {
-            return null;
-        }
-
-        $phaseElapsedNs = $this->clock->nanoseconds() - $phaseStart;
-
-        if ($phaseElapsedNs <= $budgetMs * 1_000_000) {
-            return null;
-        }
-
-        // Drained AND kept: an exit that never reached the coverage
-        // assessment still reports what the body demanded, beside the
-        // shares it actually got.
-        $requirements = Classify::flushRequirements();
-
-        return new TimeBudgetExceeded(
-            exception: new TimeBudgetExceededException(
-                propertyName: $property->name,
-                budgetMs: $budgetMs,
-                elapsedMs: (float) $phaseElapsedNs / 1e6,
-                successfulRuns: $counters->checks,
-                requiredRuns: $runs,
-            ),
-            statistics: $counters->statistics($requirements),
-        );
-    }
-
-    /**
-     * One input through the body: executed, classified, and either accounted
-     * for (null) or turned into the result that ends the phase — a
-     * falsification with its descent, an exhausted discard budget, an overlong
-     * run. A passing run's target scores go to the pool, and a new best is
-     * announced.
-     *
-     * @param array<string, Shrinkable> $trees
-     */
-    private function attempt(PhaseContext $phase, array $trees): ?PropertyResult
-    {
-        $property = $phase->property;
-        $executor = $phase->executor;
-        $random = $phase->random;
-        $counters = $phase->counters;
-        $listeners = $phase->listeners;
-        $path = $phase->path;
-        $maxDiscards = $phase->maxDiscards;
-        $maxSkips = $phase->maxSkips;
-        $timeoutMs = $property->config->timeoutMs;
-
-        ++$counters->attempts;
-        Classify::beginRun();
-        Target::beginRun();
-
-        $arguments = DrawnInput::values($trees);
-
-        $listeners->emit(new RunStarted($property->id, $counters->attempts, $arguments));
-
-        DrawContext::arm($random);
-        $runStart = $this->clock->nanoseconds();
-        $outcome = $executor->execute($arguments);
-        $runElapsedNs = $this->clock->nanoseconds() - $runStart;
-        $notes = DrawContext::notes();
-        $draws = DrawContext::disarm();
-        $labels = Classify::flushRun();
-        $tabulated = Classify::flushTables();
-        $scores = Target::flushRun();
-
-        // A discarded run is neither a failure nor a check. An
-        // environmental skip is a discard in every way but one: it says
-        // nothing about the generators, so it is counted apart and spends
-        // a budget of its own. Charged to the same one, a machine missing
-        // a dependency exhausted the discard budget and was told to narrow
-        // generators that were never at fault.
-        if ($outcome->isDiscarded()) {
-            $listeners->emit(new RunDiscarded($property->id, $counters->attempts, $arguments, DrawnInput::drawArguments($draws), $outcome->isSkipped()));
-
-            if ($outcome->isSkipped()) {
-                ++$counters->skips;
-            } else {
-                ++$counters->discards;
-            }
-
-            if ($counters->discards > $maxDiscards || $counters->skips > $maxSkips) {
-                $requirements = Classify::flushRequirements();
-
-                return new GaveUp(
-                    exception: new GaveUpException(
-                        propertyName: $property->name,
-                        requiredRuns: $phase->runs,
-                        successfulRuns: $counters->checks,
-                        discardedRuns: $counters->discards,
-                        attempts: $counters->attempts,
-                        maxDiscards: $maxDiscards,
-                        skippedRuns: $counters->skips,
-                        exhaustedBySkips: $counters->discards <= $maxDiscards,
-                        maxSkips: $maxSkips,
-                    ),
-                    statistics: $counters->statistics($requirements),
-                );
-            }
-
-            return null;
-        }
-
-        if ($outcome->isFailed()) {
-            $listeners->emit(new RunFailed($property->id, $counters->attempts, $arguments, DrawnInput::drawArguments($draws), $outcome->failure, $runElapsedNs));
-            $trials = new ShrinkTrials($executor, $random);
-            $descent = $path === null
-                ? (new Shrinker($trials, $this->clock, $listeners, $property->id))->shrink($trees, $draws, $notes, $property->config, $outcome->failure)
-                : (new PathReplay($trials, $listeners, $property->id))->follow($trees, $draws, $notes, $path);
-
-            if ($descent instanceof PathViolationException) {
-                Classify::flushRequirements();
-
-                return new PathFailed($descent);
-            }
-
-            // Re-execute the minimised input a few times: a replay that
-            // passes says the failure is nondeterminism in the body or
-            // the code under test, not a counterexample — reported as
-            // such rather than left to oscillate between corpus replays.
-            [$replays, $passedOnReplay] = $trials->repeat($descent->trees, $descent->tape, $property->config->flakyReplays);
-
-            // Drain the coverage requirements like every other exit path —
-            // after the replays, which arm them again: the 2.8 interceptor
-            // left them armed here and relied on the next property's
-            // defensive flush, which a standalone runner caller does not
-            // get between run() calls.
-            Classify::flushRequirements();
-
-            return new Falsified(new PropertyViolationException(new CounterExample(
-                seed: $phase->seed,
-                runsBeforeFailure: $counters->checks,
-                originalArguments: array_merge($arguments, DrawnInput::drawArguments($draws)),
-                shrunkArguments: array_merge(DrawnInput::values($descent->trees), DrawnInput::drawArguments($descent->tape)),
-                shrinkSteps: $descent->steps,
-                // Report the failure of the minimised sequence, not the
-                // original: for a shrunk counterexample the two can differ
-                // (e.g. a different failing step), and the developer acts on
-                // the minimal one. Falls back to the original when nothing shrank.
-                failure: $descent->failure ?? $outcome->failure,
-                discards: $counters->discards,
-                shrinkTrials: $descent->trials,
-                path: $path ?? $descent->path(),
-                edgeCases: $random->edgeCases,
-                skips: $counters->skips,
-                originalNotes: $notes,
-                shrunkNotes: $descent->notes,
-                replays: $replays,
-                passedOnReplay: $passedOnReplay,
-                shrinkErrors: $descent->errors(),
-            )));
-        }
-
-        // A passing but overlong run is a failure in its own right: the
-        // input is pathological for the code under test. Checked after the
-        // falsification branch so an assertion failure (more actionable)
-        // wins when both happen, but before RunPassed — a timed-out run
-        // must not be announced as successful. Reported unshrunk — shrink
-        // acceptance would have to re-measure wall time, and timing noise
-        // makes that descent non-deterministic.
-        if ($timeoutMs !== null && $runElapsedNs > $timeoutMs * 1_000_000) {
-            Classify::flushRequirements();
-
-            return new DeadlineExceeded(new DeadlineExceededException(
-                propertyName: $property->name,
-                arguments: array_merge($arguments, DrawnInput::drawArguments($draws)),
-                elapsedMs: (float) $runElapsedNs / 1e6,
-                timeoutMs: $timeoutMs,
-            ));
-        }
-
-        $listeners->emit(new RunPassed($property->id, $counters->attempts, $arguments, DrawnInput::drawArguments($draws), $labels, $runElapsedNs));
-        $counters->passed($labels, $tabulated);
-
-        foreach ($scores as $label => $score) {
-            // A numeric label comes back from the array as an int.
-            $label = (string) $label;
-            $direction = Target::directions()[$label];
-            $previous = $phase->pool->best($label);
-
-            if ($phase->pool->offer($label, $direction, $score, $trees)) {
-                $listeners->emit(new TargetImproved($property->id, $label, $direction, $score, $previous, $arguments));
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Hill climbing over the pool: for as many runs as configured, take one
-     * of the best inputs of a label (better ones more often), regenerate one
-     * parameter, keep the rest, and let {@see attempt()} judge it — a better
-     * score joins the pool, a failure ends the phase like any other. Labels
-     * take turns. A {@see SearchCorpus} seeds the pool before the climb and
-     * receives it after, so the next run resumes from here.
-     *
-     * @return PropertyResult|SearchReport The result that ended the search, or its report.
-     */
-    private function search(PhaseContext $phase, ?int $budgetMs, int $phaseStart, ?CorpusSession $session): PropertyResult|SearchReport
-    {
-        $property = $phase->property;
-        $random = $phase->random;
-        $counters = $phase->counters;
-        $pool = $phase->pool;
-        $listeners = $phase->listeners;
-        $storesTargets = $session?->recallTargets($pool) ?? false;
-        $evaluations = 0;
-        $parameters = $property->parameterNames;
-
-        // A property without parameters (only in-body draws) has nothing to
-        // mutate: the search evaluates nothing and reports so.
-        for ($run = 0; $parameters !== [] && $run < $property->config->searchRuns; ++$run) {
-            $labels = $pool->labels();
-
-            if ($labels === []) {
-                break;
-            }
-
-            $overrun = $this->budgetExceeded($property, $budgetMs, $phaseStart, $phase->runs, $counters);
-
-            if ($overrun instanceof PropertyResult) {
-                return $overrun;
-            }
-
-            $label = $labels[$run % count($labels)];
-            $trees = $pool->pick($label, $random);
-            $name = $parameters[$random->int(0, count($parameters) - 1)];
-
-            try {
-                $trees[$name] = $property->generators[$name]->generate($random);
-            } catch (GenerationExhaustedException $exhausted) {
-                Classify::flushRequirements();
-
-                return new GenerationFailed($exhausted);
-            } catch (\Throwable $error) {
-                throw $this->generationError($property, $phase->seed, $counters, $error, $listeners);
-            }
-
-            ++$evaluations;
-            $verdict = $this->attempt($phase, $trees);
-
-            if ($verdict instanceof PropertyResult) {
-                return $verdict;
-            }
-        }
-
-        if ($storesTargets) {
-            $session->rememberTargets($pool);
-        }
-
-        $targets = [];
-
-        foreach (Target::directions() as $label => $direction) {
-            $label = (string) $label;
-            $targets[$label] = new TargetOutcome($label, $direction, $pool->best($label), $pool->improvements($label), $pool->recalledCount($label));
-        }
-
-        return new SearchReport($evaluations, $targets);
-    }
-
-    /**
-     * Check the {@see Classify::cover()} requirements against the label counts
-     * of the passing runs; every run passed, but an under-covered label means
-     * the pass is (partially) vacuous and must fail. The successful-run loop
-     * guarantees the denominator is always positive.
-     *
-     * @param array<array-key, float> $requirements Keyed by label — `array-key`, not `string`,
-     *        because PHP stores a numeric label under an integer key (see {@see Classify::$current}).
-     * @param array<array-key, int> $classifications Keyed by label, for the same reason.
-     */
-    private function coverageViolation(
-        string $name,
-        array $requirements,
-        array $classifications,
-        int $checks,
-    ): ?CoverageViolationException {
-        if ($requirements === []) {
-            return null;
-        }
-
-        $unmet = [];
-        foreach ($requirements as $label => $minPercent) {
-            $count = $classifications[$label] ?? 0;
-            $percent = Percent::of($count, $checks);
-
-            if ($percent < $minPercent) {
-                $unmet[] = sprintf(
-                    '"%s" %.1f%% < required %.1f%% (%d/%d)',
-                    $label,
-                    $percent,
-                    $minPercent,
-                    $count,
-                    $checks,
-                );
-            }
-        }
-
-        if ($unmet === []) {
-            return null;
-        }
-
-        return new CoverageViolationException(sprintf(
-            'Property "%s" coverage not met: %s',
-            $name,
-            implode('; ', $unmet),
-        ));
-    }
-
-    /**
-     * A generator that threw is a bug in the generator, not an outcome of the
-     * property: the body never ran, there is nothing to shrink. The run ends
-     * with an exception that names the seed and the attempt, so the failure
-     * stays reproducible; the per-run statics are drained first, as on every
-     * other exit.
-     */
-    private function generationError(PropertyDefinition $property, int $seed, PhaseCounters $counters, \Throwable $error, Listeners $listeners): GenerationErrorException
-    {
-        Classify::flushRequirements();
-        Target::flushDirections();
-
-        $exception = new GenerationErrorException(
-            propertyName: $property->name,
-            seed: $seed,
-            attempt: $counters->attempts + 1,
-            previous: $error,
-        );
-
-        // The run ends here as surely as through finish(): listeners hear it,
-        // with the exception as the failure and no counters to report.
-        $listeners->emit(new PropertyFinished($property->id, $exception));
-
-        return $exception;
-    }
-
-    /**
-     * @param array<string, ArbitraryInterface> $generators
-     * @param list<string> $parameterNames
-     * @return array<string, Shrinkable>
-     */
-    private function generate(array $generators, array $parameterNames, Random $random): array
-    {
-        return array_combine(
-            $parameterNames,
-            array_map(
-                static fn(string $name): Shrinkable => $generators[$name]->generate($random),
-                $parameterNames,
-            ),
-        );
-    }
-
 }

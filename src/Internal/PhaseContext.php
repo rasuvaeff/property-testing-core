@@ -21,6 +21,7 @@ final readonly class PhaseContext
 {
     /**
      * @param ?string $path The descent to follow instead of searching for one; null searches.
+     * @param int $startedAt The clock's reading when the phase began, which its budget counts from.
      */
     public function __construct(
         public PropertyDefinition $property,
@@ -34,5 +35,6 @@ final readonly class PhaseContext
         public int $runs,
         public int $maxDiscards,
         public int $maxSkips,
+        public int $startedAt,
     ) {}
 }

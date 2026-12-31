@@ -16,7 +16,6 @@ use Rasuvaeff\PropertyTesting\Event\CorpusReplayInconclusive;
 use Rasuvaeff\PropertyTesting\Event\CorpusStored;
 use Rasuvaeff\PropertyTesting\Event\ExampleFinished;
 use Rasuvaeff\PropertyTesting\Event\ExampleStarted;
-use Rasuvaeff\PropertyTesting\Event\PropertyEvent;
 use Rasuvaeff\PropertyTesting\Event\PropertyFinished;
 use Rasuvaeff\PropertyTesting\Event\PropertyNotExercised;
 use Rasuvaeff\PropertyTesting\Event\PropertyStarted;
@@ -24,23 +23,23 @@ use Rasuvaeff\PropertyTesting\Event\RunDiscarded;
 use Rasuvaeff\PropertyTesting\Event\RunFailed;
 use Rasuvaeff\PropertyTesting\Event\RunPassed;
 use Rasuvaeff\PropertyTesting\Event\RunStarted;
-use Rasuvaeff\PropertyTesting\Event\ShrinkAccepted;
-use Rasuvaeff\PropertyTesting\Event\ShrinkTried;
 use Rasuvaeff\PropertyTesting\Event\TargetImproved;
 use Rasuvaeff\PropertyTesting\ExampleViolationException;
 use Rasuvaeff\PropertyTesting\GaveUpException;
 use Rasuvaeff\PropertyTesting\GenerationErrorException;
 use Rasuvaeff\PropertyTesting\GenerationExhaustedException;
-use Rasuvaeff\PropertyTesting\Internal\Descent;
 use Rasuvaeff\PropertyTesting\Internal\Domain;
 use Rasuvaeff\PropertyTesting\Internal\DrawContext;
-use Rasuvaeff\PropertyTesting\Internal\FailureIdentity;
+use Rasuvaeff\PropertyTesting\Internal\DrawnInput;
+use Rasuvaeff\PropertyTesting\Internal\Listeners;
+use Rasuvaeff\PropertyTesting\Internal\PathReplay;
 use Rasuvaeff\PropertyTesting\Internal\Percent;
 use Rasuvaeff\PropertyTesting\Internal\PhaseContext;
 use Rasuvaeff\PropertyTesting\Internal\PhaseCounters;
 use Rasuvaeff\PropertyTesting\Internal\ReplayVerdict;
 use Rasuvaeff\PropertyTesting\Internal\SearchPool;
-use Rasuvaeff\PropertyTesting\Internal\ShrinkPath;
+use Rasuvaeff\PropertyTesting\Internal\Shrinker;
+use Rasuvaeff\PropertyTesting\Internal\ShrinkTrials;
 use Rasuvaeff\PropertyTesting\PathViolationException;
 use Rasuvaeff\PropertyTesting\PropertyListener;
 use Rasuvaeff\PropertyTesting\PropertyViolationException;
@@ -68,15 +67,6 @@ use Rasuvaeff\PropertyTesting\TimeBudgetExceededException;
  */
 final readonly class PropertyRunner
 {
-    /**
-     * Cap on accepted shrink steps once in-body draws are on the tape. An
-     * accepted candidate can change the body's control flow and regrow the
-     * tape with fresh trees, so tree depth alone no longer bounds the descent;
-     * the cap guarantees termination. An explicit
-     * {@see PropertyConfig::$maxShrinks} still wins.
-     */
-    private const MAX_DRAW_SHRINK_STEPS = 1000;
-
     private Clock $clock;
 
     public function __construct(?Clock $clock = null)
@@ -97,7 +87,7 @@ final readonly class PropertyRunner
         iterable $listeners = [],
         ?Corpus $corpus = null,
     ): PropertyResult {
-        $listeners = array_values(is_array($listeners) ? $listeners : iterator_to_array($listeners, preserve_keys: false));
+        $listeners = new Listeners(array_values(is_array($listeners) ? $listeners : iterator_to_array($listeners, preserve_keys: false)));
 
         $config = $property->config;
 
@@ -135,7 +125,7 @@ final readonly class PropertyRunner
             ? $this->exhaustiveDomain($property, $config->exhaustiveBudget)
             : [null, null];
 
-        $this->emit($listeners, new PropertyStarted($property->id, $seed, $runs));
+        $listeners->emit(new PropertyStarted($property->id, $seed, $runs));
 
         $discardedExamples = 0;
         $replayedCorpus = false;
@@ -163,7 +153,7 @@ final readonly class PropertyRunner
             try {
                 $recalled = $corpus->recall($property->id, $property->parameterNames);
             } catch (\Throwable $failure) {
-                $this->emit($listeners, new CorpusFailed($property->id, 'recall', $failure));
+                $listeners->emit(new CorpusFailed($property->id, 'recall', $failure));
                 $recalled = [];
                 $corpus = null;
             }
@@ -172,7 +162,7 @@ final readonly class PropertyRunner
                 $replayedCorpus = true;
 
                 if ($entry->isValues()) {
-                    $this->emit($listeners, new CorpusReplayed($property->id, isValues: true, arguments: $entry->arguments, seed: $entry->seed));
+                    $listeners->emit(new CorpusReplayed($property->id, isValues: true, arguments: $entry->arguments, seed: $entry->seed));
                     $replay = $this->replayRegression($property, $executor, $entry->arguments, $entry->seed);
 
                     if ($replay instanceof PropertyResult) {
@@ -188,7 +178,7 @@ final readonly class PropertyRunner
                         continue;
                     }
                 } else {
-                    $this->emit($listeners, new CorpusReplayed($property->id, isValues: false, arguments: [], seed: $entry->seed));
+                    $listeners->emit(new CorpusReplayed($property->id, isValues: false, arguments: [], seed: $entry->seed));
                     // Without the pinned path: it records ONE descent — the
                     // one the random phase below produces — and a recorded
                     // regression is a different run. Applied here it would
@@ -223,7 +213,7 @@ final readonly class PropertyRunner
                         // sharing the corpus saw forever; pruning would forget
                         // a regression nobody proved healed. Keep the entry
                         // and say so.
-                        $this->emit($listeners, new CorpusReplayInconclusive($property->id, $entry->seed, $replay));
+                        $listeners->emit(new CorpusReplayInconclusive($property->id, $entry->seed, $replay));
 
                         continue;
                     }
@@ -235,7 +225,7 @@ final readonly class PropertyRunner
                 if ($corpus instanceof Corpus && $this->corpusCall($listeners, $property->id, 'prune', static function () use ($corpus, $property, $entry): void {
                     $corpus->prune($property->id, $entry);
                 })) {
-                    $this->emit($listeners, new CorpusPruned($property->id, $entry->isValues(), $entry->seed));
+                    $listeners->emit(new CorpusPruned($property->id, $entry->isValues(), $entry->seed));
                 }
             }
         }
@@ -249,7 +239,7 @@ final readonly class PropertyRunner
             Classify::flushRequirements();
 
             if ($property->examples === [] && !$replayedCorpus) {
-                $this->emit($listeners, new PropertyNotExercised($property->id, PropertyNotExercised::REASON_NO_EXAMPLES));
+                $listeners->emit(new PropertyNotExercised($property->id, PropertyNotExercised::REASON_NO_EXAMPLES));
             }
 
             // coverageAssessed: false — the requirements were dropped a few
@@ -271,7 +261,7 @@ final readonly class PropertyRunner
             if ($this->corpusCall($listeners, $property->id, 'remember', static function () use ($corpus, $property, $counterExample): void {
                 $corpus->remember($property->id, $counterExample, $property->parameterNames);
             })) {
-                $this->emit($listeners, new CorpusStored($property->id, $counterExample));
+                $listeners->emit(new CorpusStored($property->id, $counterExample));
             }
         }
 
@@ -351,27 +341,11 @@ final readonly class PropertyRunner
     }
 
     /**
-     * Notifies every listener, in registration order. A listener exception is
-     * deliberately not caught: a listener observes the run, and its failure is
-     * an infrastructure failure of the run itself, not something to hide.
-     *
-     * @param list<PropertyListener> $listeners
-     */
-    private function emit(array $listeners, PropertyEvent $event): void
-    {
-        foreach ($listeners as $listener) {
-            $listener->onEvent($event);
-        }
-    }
-
-    /**
      * Emits {@see PropertyFinished} and passes the result through — the single
      * exit point for every outcome that got past configuration.
-     *
-     * @param list<PropertyListener> $listeners
      */
     private function finish(
-        array $listeners,
+        Listeners $listeners,
         string $propertyId,
         PropertyResult $result,
         bool $coverageAssessed,
@@ -382,7 +356,7 @@ final readonly class PropertyRunner
 
         $statistics = RunStatistics::of($result);
 
-        $this->emit($listeners, new PropertyFinished(
+        $listeners->emit(new PropertyFinished(
             $propertyId,
             $result->failure(),
             $statistics instanceof \Rasuvaeff\PropertyTesting\Runner\RunStatistics ? DistributionReport::of($statistics, $coverageAssessed) : null,
@@ -410,7 +384,6 @@ final readonly class PropertyRunner
      * requirements. Runs once per seed, so the regression-replay phase can
      * re-run it with a recorded seed.
      *
-     * @param list<PropertyListener> $listeners
      * @param ?string $path The descent to follow instead of searching for one; null searches.
      *        Passed in rather than read off the config because a corpus seed replay is a
      *        different run from the one the path was recorded on.
@@ -423,7 +396,7 @@ final readonly class PropertyRunner
         int $runs,
         int $maxDiscards,
         int $maxSkips,
-        array $listeners,
+        Listeners $listeners,
         ?string $path,
         PhaseCounters $counters,
         ?Corpus $corpus = null,
@@ -585,18 +558,15 @@ final readonly class PropertyRunner
         $path = $phase->path;
         $maxDiscards = $phase->maxDiscards;
         $maxSkips = $phase->maxSkips;
-        $maxShrinks = $property->config->maxShrinks;
-        $shrinkMode = $property->config->shrink;
-        $shrinkBudgetMs = $shrinkMode === ShrinkMode::Bounded ? $property->config->shrinkBudgetMs : null;
         $timeoutMs = $property->config->timeoutMs;
 
         ++$counters->attempts;
         Classify::beginRun();
         Target::beginRun();
 
-        $arguments = $this->values($trees);
+        $arguments = DrawnInput::values($trees);
 
-        $this->emit($listeners, new RunStarted($property->id, $counters->attempts, $arguments));
+        $listeners->emit(new RunStarted($property->id, $counters->attempts, $arguments));
 
         DrawContext::arm($random);
         $runStart = $this->clock->nanoseconds();
@@ -615,7 +585,7 @@ final readonly class PropertyRunner
         // a dependency exhausted the discard budget and was told to narrow
         // generators that were never at fault.
         if ($outcome->isDiscarded()) {
-            $this->emit($listeners, new RunDiscarded($property->id, $counters->attempts, $arguments, $this->drawArguments($draws), $outcome->isSkipped()));
+            $listeners->emit(new RunDiscarded($property->id, $counters->attempts, $arguments, DrawnInput::drawArguments($draws), $outcome->isSkipped()));
 
             if ($outcome->isSkipped()) {
                 ++$counters->skips;
@@ -646,10 +616,11 @@ final readonly class PropertyRunner
         }
 
         if ($outcome->isFailed()) {
-            $this->emit($listeners, new RunFailed($property->id, $counters->attempts, $arguments, $this->drawArguments($draws), $outcome->failure, $runElapsedNs));
+            $listeners->emit(new RunFailed($property->id, $counters->attempts, $arguments, DrawnInput::drawArguments($draws), $outcome->failure, $runElapsedNs));
+            $trials = new ShrinkTrials($executor, $random);
             $descent = $path === null
-                ? $this->shrink($property->id, $executor, $trees, $draws, $notes, $random, $maxShrinks, $shrinkMode, $shrinkBudgetMs, $listeners, $outcome->failure)
-                : $this->replayPath($property->id, $executor, $trees, $draws, $notes, $random, $path, $listeners);
+                ? (new Shrinker($trials, $this->clock, $listeners, $property->id))->shrink($trees, $draws, $notes, $property->config, $outcome->failure)
+                : (new PathReplay($trials, $listeners, $property->id))->follow($trees, $draws, $notes, $path);
 
             if ($descent instanceof PathViolationException) {
                 Classify::flushRequirements();
@@ -657,12 +628,11 @@ final readonly class PropertyRunner
                 return new PathFailed($descent);
             }
 
-
             // Re-execute the minimised input a few times: a replay that
             // passes says the failure is nondeterminism in the body or
             // the code under test, not a counterexample — reported as
             // such rather than left to oscillate between corpus replays.
-            [$replays, $passedOnReplay] = $this->replayCounterExample($executor, $descent->trees, $descent->tape, $random, $property->config->flakyReplays);
+            [$replays, $passedOnReplay] = $trials->repeat($descent->trees, $descent->tape, $property->config->flakyReplays);
 
             // Drain the coverage requirements like every other exit path —
             // after the replays, which arm them again: the 2.8 interceptor
@@ -674,8 +644,8 @@ final readonly class PropertyRunner
             return new Falsified(new PropertyViolationException(new CounterExample(
                 seed: $phase->seed,
                 runsBeforeFailure: $counters->checks,
-                originalArguments: array_merge($arguments, $this->drawArguments($draws)),
-                shrunkArguments: array_merge($this->values($descent->trees), $this->drawArguments($descent->tape)),
+                originalArguments: array_merge($arguments, DrawnInput::drawArguments($draws)),
+                shrunkArguments: array_merge(DrawnInput::values($descent->trees), DrawnInput::drawArguments($descent->tape)),
                 shrinkSteps: $descent->steps,
                 // Report the failure of the minimised sequence, not the
                 // original: for a shrunk counterexample the two can differ
@@ -707,13 +677,13 @@ final readonly class PropertyRunner
 
             return new DeadlineExceeded(new DeadlineExceededException(
                 propertyName: $property->name,
-                arguments: array_merge($arguments, $this->drawArguments($draws)),
+                arguments: array_merge($arguments, DrawnInput::drawArguments($draws)),
                 elapsedMs: (float) $runElapsedNs / 1e6,
                 timeoutMs: $timeoutMs,
             ));
         }
 
-        $this->emit($listeners, new RunPassed($property->id, $counters->attempts, $arguments, $this->drawArguments($draws), $labels, $runElapsedNs));
+        $listeners->emit(new RunPassed($property->id, $counters->attempts, $arguments, DrawnInput::drawArguments($draws), $labels, $runElapsedNs));
         $counters->passed($labels, $tabulated);
 
         foreach ($scores as $label => $score) {
@@ -723,7 +693,7 @@ final readonly class PropertyRunner
             $previous = $phase->pool->best($label);
 
             if ($phase->pool->offer($label, $direction, $score, $trees)) {
-                $this->emit($listeners, new TargetImproved($property->id, $label, $direction, $score, $previous, $arguments));
+                $listeners->emit(new TargetImproved($property->id, $label, $direction, $score, $previous, $arguments));
             }
         }
 
@@ -751,7 +721,7 @@ final readonly class PropertyRunner
             try {
                 $recalled = $corpus->recallTargets($property->id, $property->parameterNames);
             } catch (\Throwable $failure) {
-                $this->emit($listeners, new CorpusFailed($property->id, 'recallTargets', $failure));
+                $listeners->emit(new CorpusFailed($property->id, 'recallTargets', $failure));
                 $recalled = [];
                 $corpus = null;
             }
@@ -902,10 +872,7 @@ final readonly class PropertyRunner
      * stays reproducible; the per-run statics are drained first, as on every
      * other exit.
      */
-    /**
-     * @param list<PropertyListener> $listeners
-     */
-    private function generationError(PropertyDefinition $property, int $seed, PhaseCounters $counters, \Throwable $error, array $listeners): GenerationErrorException
+    private function generationError(PropertyDefinition $property, int $seed, PhaseCounters $counters, \Throwable $error, Listeners $listeners): GenerationErrorException
     {
         Classify::flushRequirements();
         Target::flushDirections();
@@ -919,7 +886,7 @@ final readonly class PropertyRunner
 
         // The run ends here as surely as through finish(): listeners hear it,
         // with the exception as the failure and no counters to report.
-        $this->emit($listeners, new PropertyFinished($property->id, $exception));
+        $listeners->emit(new PropertyFinished($property->id, $exception));
 
         return $exception;
     }
@@ -941,31 +908,17 @@ final readonly class PropertyRunner
     }
 
     /**
-     * @param array<string, Shrinkable> $trees
-     * @return array<string, mixed>
-     */
-    private function values(array $trees): array
-    {
-        return array_map(
-            static fn(Shrinkable $tree): mixed => $tree->value,
-            $trees,
-        );
-    }
-
-    /**
      * Runs the fixed examples (if any) before the random inputs, short-circuiting
      * on the first failure — a pinned example is already minimal, so it is not
      * shrunk. Returns the failing result, or — when all pass — how many of
      * them the body discarded with {@see \Rasuvaeff\PropertyTesting\Assume::that()}:
      * such an example passes, but checked nothing, and the statistics say so.
-     *
-     * @param list<PropertyListener> $listeners
      */
     private function runExamples(
         PropertyDefinition $property,
         TrialExecutor $executor,
         int $seed,
-        array $listeners,
+        Listeners $listeners,
     ): PropertyResult|int {
         $timeoutMs = $property->config->timeoutMs;
         $index = 0;
@@ -975,7 +928,7 @@ final readonly class PropertyRunner
         $random = new Random($seed, $property->config->edgeCases);
 
         foreach ($property->examples as $arguments) {
-            $this->emit($listeners, new ExampleStarted($property->id, $index, $arguments));
+            $listeners->emit(new ExampleStarted($property->id, $index, $arguments));
             Classify::beginRun();
             DrawContext::arm($random);
             $runStart = $this->clock->nanoseconds();
@@ -1001,7 +954,7 @@ final readonly class PropertyRunner
                 )
                 : null;
 
-            $this->emit($listeners, new ExampleFinished($property->id, $index, $arguments, $exampleFailed ? $outcome->failure : $deadlineFailure));
+            $listeners->emit(new ExampleFinished($property->id, $index, $arguments, $exampleFailed ? $outcome->failure : $deadlineFailure));
 
             if ($exampleFailed) {
                 return new ExampleFailed(new ExampleViolationException($index, $arguments, $outcome->failure));
@@ -1083,492 +1036,20 @@ final readonly class PropertyRunner
      * announced as a {@see CorpusFailed} — visible without being the
      * property's — and the caller drops the corpus for the rest of the run.
      *
-     * @param list<PropertyListener> $listeners
      * @param 'remember'|'prune'|'rememberTargets' $operation
      * @param \Closure(): void $call
      */
-    private function corpusCall(array $listeners, string $propertyId, string $operation, \Closure $call): bool
+    private function corpusCall(Listeners $listeners, string $propertyId, string $operation, \Closure $call): bool
     {
         try {
             $call();
         } catch (\Throwable $failure) {
-            $this->emit($listeners, new CorpusFailed($propertyId, $operation, $failure));
+            $listeners->emit(new CorpusFailed($propertyId, $operation, $failure));
 
             return false;
         }
 
         return true;
-    }
-
-    /**
-     * Greedy per-parameter descent through each parameter's shrink tree: try the
-     * candidates of one parameter's current node, accept the first that still
-     * fails (descending into that candidate's subtree), and keep iterating until
-     * a full pass produces no improvement. Termination is guaranteed by the
-     * {@see ArbitraryInterface} contract: every branch of a shrink tree is finite.
-     *
-     * In-body draws shrink through a replay tape walked like extra parameters:
-     * each trial re-runs the body with the modified tape, and the draws that
-     * trial actually used (the replayed prefix plus a freshly generated suffix,
-     * when control flow changed) become the tape of the next round on
-     * acceptance. Because an accepted candidate can regrow the tape with fresh
-     * trees, the finite-tree argument no longer bounds the descent — with a
-     * non-empty tape the accepted steps are additionally capped by
-     * {@see self::MAX_DRAW_SHRINK_STEPS}.
-     *
-     * {@see ShrinkMode::Off} skips the descent entirely — no trial, no shrink
-     * event, the counterexample exactly as generated. {@see ShrinkMode::Bounded}
-     * stops on wall clock instead of on accepted steps, checked at the same
-     * points as the step cap (before each parameter's and each tape position's
-     * candidate search), and returns the best candidate reached so far.
-     *
-     * @param array<string, Shrinkable> $trees The failing arguments' shrink trees.
-     * @param list<Shrinkable> $tape The failing run's recorded in-body draws.
-     * @param array<string, mixed> $notes The failing run's {@see \Rasuvaeff\PropertyTesting\Gen::note()} values.
-     * @param ?int $maxShrinks Cap on accepted shrink steps; null means no cap, 0 disables shrinking.
-     * @param ?int $budgetMs Wall-clock budget of the whole descent; non-null exactly when $mode is
-     *        {@see ShrinkMode::Bounded}.
-     * @param list<PropertyListener> $listeners
-     * @param ?\Throwable $failure What the original run failed with. A candidate is accepted only
-     *        when it fails the same way — the same exception class, raised at the same place in
-     *        the property's own file ({@see FailureIdentity}) — so the descent minimises the bug
-     *        that was found rather than sliding into a different one (a smaller input that trips
-     *        a `TypeError` in the body's setup is not a smaller counterexample of an assertion
-     *        failure, and neither is one that trips the body's *other* assertion). Null, or a
-     *        run that failed without an exception, accepts any failure.
-     * @return Descent Where the descent stopped: the minimised trees and tape, the number of
-     *         accepted steps, the failure of the last accepted candidate (null when nothing
-     *         shrank), the total number of candidates tried (accepted and rejected), the notes of
-     *         the last accepted run (the original's when nothing shrank), the errors that ended a
-     *         node's enumeration early, and the descent itself as a replayable path (see
-     *         {@see ShrinkPath}). Every exit carries the steps actually taken — a descent cut
-     *         short by the cap or the budget is still replayable up to where it stopped.
-     */
-    private function shrink(
-        string $propertyId,
-        TrialExecutor $executor,
-        array $trees,
-        array $tape,
-        array $notes,
-        Random $random,
-        ?int $maxShrinks,
-        ShrinkMode $mode,
-        ?int $budgetMs,
-        array $listeners,
-        ?\Throwable $failure = null,
-    ): Descent {
-        $descent = new Descent($trees, $tape, $notes);
-
-        if ($mode === ShrinkMode::Off) {
-            return $descent;
-        }
-
-        // Built once: it reads the original failure's throw site, and every
-        // candidate is measured against that one identity rather than against
-        // the last accepted failure, so a descent cannot drift a step at a time.
-        $identity = FailureIdentity::of($propertyId, $failure, __FILE__);
-
-        $deadlineNs = $budgetMs === null ? null : $this->clock->nanoseconds() + $budgetMs * 1_000_000;
-
-        do {
-            $improved = false;
-
-            foreach (array_keys($descent->trees) as $name) {
-                // Stop before accepting any further candidate once the cap is hit.
-                // Checking here (before the per-parameter search) makes maxShrinks=0
-                // return the original counterexample with zero accepted steps.
-                if ($this->capReached($maxShrinks, $descent->tape, $descent->steps) || $this->budgetSpent($deadlineNs)) {
-                    return $descent;
-                }
-
-                // Replace one parameter in place: array_replace keeps the
-                // trees' key order, so the executor still receives each value
-                // under the right parameter. Array union ([$name => ...] + $trees)
-                // would move $name to the front and scramble non-leading parameters.
-                $improved = $this->descendAt(
-                    $propertyId,
-                    $executor,
-                    $descent,
-                    $descent->trees[$name],
-                    $name,
-                    static fn(Shrinkable $candidate): array => [array_replace($descent->trees, [$name => $candidate]), $descent->tape],
-                    $random,
-                    $listeners,
-                    $identity,
-                ) || $improved;
-            }
-
-            // Walk the tape positions like extra parameters. The bound is re-read
-            // every iteration (a while, NOT a hoisted-count for): an accepted
-            // candidate truncates the tape when the body draws fewer values under
-            // the smaller prefix.
-            $position = 0;
-
-            while ($position < count($descent->tape)) {
-                if ($this->capReached($maxShrinks, $descent->tape, $descent->steps) || $this->budgetSpent($deadlineNs)) {
-                    return $descent;
-                }
-
-                $improved = $this->descendAt(
-                    $propertyId,
-                    $executor,
-                    $descent,
-                    $descent->tape[$position],
-                    'draw#' . ($position + 1),
-                    static function (Shrinkable $candidate) use ($descent, $position): array {
-                        // psalm 7.38+ infers the replacement as a keyed shape;
-                        // the position is an existing tape offset, so the list
-                        // annotation is the truth and older psalm agrees.
-                        $tape = array_replace($descent->tape, [$position => $candidate]);
-
-                        /** @var list<Shrinkable> $tape */
-                        return [$descent->trees, $tape];
-                    },
-                    $random,
-                    $listeners,
-                    $identity,
-                ) || $improved;
-
-                ++$position;
-            }
-        } while ($improved);
-
-        return $descent;
-    }
-
-    /**
-     * One step of the descent at one node — a parameter or a recorded draw:
-     * try its candidates in order and move the descent to the first one that
-     * fails the same way. A candidate whose value equals the node's (possible
-     * under a non-injective map) makes no progress and is skipped with its
-     * subtree; it still counts toward the index, which is what a replayed path
-     * indexes back into, so both sides count the same things.
-     *
-     * @param Shrinkable<mixed> $node
-     * @param \Closure(Shrinkable): list{array<string, Shrinkable>, list<Shrinkable>} $place
-     *        The trees and tape to run with the candidate in the node's place.
-     * @param list<PropertyListener> $listeners
-     * @return bool Whether a candidate was accepted.
-     */
-    private function descendAt(
-        string $propertyId,
-        TrialExecutor $executor,
-        Descent $descent,
-        Shrinkable $node,
-        string $name,
-        \Closure $place,
-        Random $random,
-        array $listeners,
-        FailureIdentity $identity,
-    ): bool {
-        $index = -1;
-
-        foreach ($this->candidates($node, $descent) as $candidate) {
-            ++$index;
-
-            if ($candidate->value === $node->value) {
-                continue;
-            }
-
-            [$trialTrees, $trialTape] = $place($candidate);
-            [$outcome, $recorded, $trialNotes] = $this->trial($executor, $trialTrees, $trialTape, $random);
-            ++$descent->trials;
-
-            $accepted = $this->failsTheSameWay($outcome, $identity);
-            $this->emit($listeners, new ShrinkTried($propertyId, $name, $candidate->value, $accepted));
-
-            if ($accepted) {
-                $this->emit($listeners, new ShrinkAccepted($propertyId, $descent->steps + 1, $name, $node->value, $candidate->value));
-                $descent->accept(['name' => $name, 'index' => $index], $trialTrees, $recorded, $trialNotes, $outcome->failure);
-
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Execute the minimised input up to $replays more times and report how
-     * many ran and which one, if any, did not fail — a discard counts as not
-     * failing too: an input that judged the property once and left its domain
-     * the next time is nondeterministic all the same. Stops at the first
-     * replay that passes; the rest would only cost time. Emits nothing: the
-     * replays are a check on the verdict, not runs of the property.
-     *
-     * @param array<string, Shrinkable> $trees
-     * @param list<Shrinkable> $tape
-     * @param int $replays At least 0, as {@see PropertyConfig} guarantees.
-     * @return array{0: int, 1: ?int} Replays performed, and the one-based index of the first that
-     *         passed (null when every replay failed again).
-     */
-    private function replayCounterExample(TrialExecutor $executor, array $trees, array $tape, Random $random, int $replays): array
-    {
-        for ($replay = 1; $replay <= $replays; ++$replay) {
-            [$outcome] = $this->trial($executor, $trees, $tape, $random);
-
-            if (!$outcome->isFailed()) {
-                return [$replay, $replay];
-            }
-        }
-
-        return [max(0, $replays), null];
-    }
-
-    /**
-     * Whether a shrink trial counts as a smaller counterexample: it failed, and
-     * with the same failure the original run had — the same exception class,
-     * raised at the same place in the property's own file. What "the same
-     * place" means, and when it is unknowable, is {@see FailureIdentity}.
-     */
-    private function failsTheSameWay(TrialOutcome $outcome, FailureIdentity $identity): bool
-    {
-        return $outcome->isFailed() && $identity->matches($outcome->failure);
-    }
-
-    /**
-     * Follows a recorded descent instead of searching for one: each step names
-     * a node and the candidate of it that was accepted, so the body runs once
-     * per step rather than once per candidate a search would have to try.
-     *
-     * Every step is executed rather than merely applied, and that is the point
-     * of the design: a path indexes into shrink candidates, so a generator that
-     * changed turns a stale step into a *different* input that may still fail.
-     * Re-running each step converts that from a silently wrong counterexample
-     * into a {@see PathViolationException} naming the step that broke.
-     *
-     * What it does not save is the random phase — reaching the failing run
-     * means executing the runs before it, because bodies consume randomness
-     * through {@see \Rasuvaeff\PropertyTesting\Gen::draw()} and discards depend
-     * on the body. The saving is the descent.
-     *
-     * One failure it does not accept is {@see GenerationExhaustedException}: see the step
-     * guard below. The cost is that a property whose recorded failure *was* a
-     * generator exhaustion has an unreplayable path — accepted deliberately,
-     * because such a property never judged an input in the first place, and a
-     * loud "path is stale" beats a counterexample attributed to the wrong
-     * cause.
-     *
-     * A replayed step is accepted on any other falsification, where {@see shrink()}
-     * demands the same failure identity ({@see failsTheSameWay()}). The search
-     * needs that identity to keep from drifting onto a second, unrelated bug
-     * while it descends; a replay follows a path someone already recorded, and
-     * the step it names either still falsifies or the path is reported broken.
-     * Requiring the identity here would instead turn a body whose exception
-     * type legitimately varies into an unreplayable path.
-     *
-     * {@see self::MAX_DRAW_SHRINK_STEPS} deliberately does not apply here. That
-     * cap exists because an accepted candidate can regrow the tape with fresh
-     * trees, so a search has no finite bound of its own; a path is finite by
-     * construction, and truncating a replay at the cap would return a
-     * counterexample the path does not describe — the silent wrong answer this
-     * whole design is built to avoid.
-     *
-     * @param array<string, Shrinkable> $trees The failing arguments' shrink trees.
-     * @param list<Shrinkable> $tape The failing run's recorded in-body draws.
-     * @param array<string, mixed> $notes The failing run's {@see \Rasuvaeff\PropertyTesting\Gen::note()} values.
-     * @param list<PropertyListener> $listeners
-     * @return Descent|PathViolationException What {@see shrink()} returns, or the reason the path
-     *         could not be followed.
-     */
-    private function replayPath(
-        string $propertyId,
-        TrialExecutor $executor,
-        array $trees,
-        array $tape,
-        array $notes,
-        Random $random,
-        string $path,
-        array $listeners,
-    ): Descent|PathViolationException {
-        $descent = new Descent($trees, $tape, $notes);
-
-        foreach (ShrinkPath::parse($path) as $step) {
-            $name = $step['name'];
-            $number = ShrinkPath::drawNumber($name);
-            $position = $number === null ? null : $number - 1;
-            $node = $position === null ? ($descent->trees[$name] ?? null) : ($descent->tape[$position] ?? null);
-
-            if (!$node instanceof Shrinkable) {
-                return $this->pathBroken($path, $descent->steps, $step, 'names something this run does not have');
-            }
-
-            $candidate = $this->candidateAt($node, $step['index'], $descent);
-
-            if (!$candidate instanceof Shrinkable) {
-                return $this->pathBroken($path, $descent->steps, $step, 'has no such candidate any more');
-            }
-
-            // A candidate that no longer differs from the value it replaces
-            // would re-run the identical input, still fail, and report a path
-            // that "applied" without minimising anything.
-            if ($candidate->value === $node->value) {
-                return $this->pathBroken($path, $descent->steps, $step, 'no longer changes the value');
-            }
-
-            $trial = $position === null ? array_replace($descent->trees, [$name => $candidate]) : $descent->trees;
-            $trialTape = $position === null ? $descent->tape : array_replace($descent->tape, [$position => $candidate]);
-            // psalm 7.38+ infers the replacement as a keyed shape; the
-            // position is an existing tape offset, so the list annotation is
-            // the truth and older psalm agrees.
-            /** @var list<Shrinkable> $trialTape */
-            [$outcome, $recorded, $trialNotes] = $this->trial($executor, $trial, $trialTape, $random);
-            ++$descent->trials;
-
-            if ($outcome->isFailed() && $outcome->failure instanceof GenerationExhaustedException) {
-                // A draw past the end of the tape regenerates through the live
-                // generator, and an exhaustible one (filter, uniqueArrayOf,
-                // commands with a minimum) can fail to produce a value at all.
-                // That is the engine giving up, not the body falsifying: accepted
-                // as a step it would report the recorded bug as a generator
-                // exhaustion. The search rejects it through failsTheSameWay();
-                // a replay has no original class to compare against, so it names
-                // the mismatch instead.
-                $this->emit($listeners, new ShrinkTried($propertyId, $name, $candidate->value, accepted: false));
-
-                return $this->pathBroken($path, $descent->steps, $step, 'exhausted a generator instead of falsifying the property');
-            }
-
-            $accepted = $outcome->isFailed();
-            $this->emit($listeners, new ShrinkTried($propertyId, $name, $candidate->value, $accepted));
-
-            if (!$accepted) {
-                return $this->pathBroken($path, $descent->steps, $step, 'no longer falsifies the property');
-            }
-
-            $this->emit($listeners, new ShrinkAccepted($propertyId, $descent->steps + 1, $name, $node->value, $candidate->value));
-            $descent->accept($step, $trial, $recorded, $trialNotes, $outcome->failure);
-        }
-
-        return $descent;
-    }
-
-    /**
-     * @param array{name: string, index: int<0, max>} $step
-     * @param int $followed Steps followed before this one, so the reported position is one-based.
-     */
-    private function pathBroken(string $path, int $followed, array $step, string $reason): PathViolationException
-    {
-        return new PathViolationException(
-            path: $path,
-            step: $followed + 1,
-            segment: ShrinkPath::format([$step]),
-            reason: $reason,
-        );
-    }
-
-    /**
-     * The candidate at a recorded index, counted over every candidate the
-     * enumeration yields — the same counting {@see shrink()} records — or null
-     * when the enumeration is now shorter than the path expects.
-     *
-     * @param Shrinkable<mixed> $node
-     * @return ?Shrinkable<mixed>
-     */
-    private function candidateAt(Shrinkable $node, int $index, Descent $descent): ?Shrinkable
-    {
-        $position = 0;
-
-        foreach ($this->candidates($node, $descent) as $candidate) {
-            if ($position === $index) {
-                return $candidate;
-            }
-
-            ++$position;
-        }
-
-        return null;
-    }
-
-    /**
-     * The shrink candidates of a node, ending where their enumeration throws.
-     *
-     * Candidates are built lazily, so building one can fail: a `Gen::map()`
-     * transformation that refuses the smaller value with an `Error`, a
-     * dependent generator that cannot produce anything under the smaller
-     * source, a user-written {@see Shrinkable} tree with a bug in it. An
-     * exception escaping the descent would discard the counterexample the
-     * random phase already found — the one outcome shrinking must never
-     * produce. The enumeration that threw cannot be resumed, so it is treated
-     * as exhausted: the candidates yielded before the throw count, the
-     * descent continues with the next node, and a replayed path indexing past
-     * that point reports the candidate as missing rather than re-throwing.
-     * What threw is kept on the descent and reaches the counterexample as
-     * {@see \Rasuvaeff\PropertyTesting\CounterExample::$shrinkErrors}: a bug in a
-     * user-written tree must not look like "it did not shrink".
-     *
-     * @param Shrinkable<mixed> $node
-     * @return \Generator<int, Shrinkable<mixed>>
-     */
-    private function candidates(Shrinkable $node, Descent $descent): \Generator
-    {
-        try {
-            foreach ($node->shrinks() as $candidate) {
-                yield $candidate;
-            }
-        } catch (\Throwable $error) {
-            $descent->recordError($error);
-        }
-    }
-
-    /**
-     * One shrink trial: run the body with the candidate arguments while the
-     * draw context replays $tape, and report the outcome together with the
-     * draws the body actually used. Shrink trials are not timed — the per-run
-     * deadline judges generated inputs, not the descent.
-     *
-     * @param array<string, Shrinkable> $trees
-     * @param list<Shrinkable> $tape
-     * @return array{0: TrialOutcome, 1: list<Shrinkable>, 2: array<string, mixed>}
-     *         The outcome, the draws the body used, and the notes it attached.
-     */
-    private function trial(TrialExecutor $executor, array $trees, array $tape, Random $random): array
-    {
-        DrawContext::arm($random, $tape);
-        $outcome = $executor->execute($this->values($trees));
-        $notes = DrawContext::notes();
-
-        return [$outcome, DrawContext::disarm(), $notes];
-    }
-
-    /**
-     * Whether shrinking must stop before accepting another candidate. The cap
-     * is re-derived from the CURRENT tape: a body that drew nothing on the
-     * original run can still start drawing once a shrunk parameter changes its
-     * control flow, and from that point the draw cap must engage.
-     *
-     * @param list<Shrinkable> $tape
-     */
-    private function capReached(?int $maxShrinks, array $tape, int $steps): bool
-    {
-        $cap = $maxShrinks ?? ($tape === [] ? null : self::MAX_DRAW_SHRINK_STEPS);
-
-        return $cap !== null && $steps >= $cap;
-    }
-
-    /**
-     * True once a bounded descent has run out of wall clock. A null deadline
-     * (every mode but {@see ShrinkMode::Bounded}) never expires.
-     */
-    private function budgetSpent(?int $deadlineNs): bool
-    {
-        return $deadlineNs !== null && $this->clock->nanoseconds() >= $deadlineNs;
-    }
-
-    /**
-     * Render in-body draws as pseudo-arguments (`draw#1`, `draw#2`, ...) for
-     * counterexample reporting. `#` cannot occur in a PHP parameter name, so
-     * the keys never collide with real parameters.
-     *
-     * @param list<Shrinkable> $draws
-     * @return array<string, mixed>
-     */
-    private function drawArguments(array $draws): array
-    {
-        return array_combine(
-            array_map(static fn(int $index): string => 'draw#' . ($index + 1), array_keys($draws)),
-            array_map(static fn(Shrinkable $draw): mixed => $draw->value, $draws),
-        );
     }
 
     /**

@@ -39,7 +39,7 @@ final readonly class TargetSearch
         $property = $phase->property;
         $random = $phase->random;
         $pool = $phase->pool;
-        $storesTargets = $session?->recallTargets($pool) ?? false;
+        $corpus = $session?->recallTargets($pool);
         $evaluations = 0;
         $parameters = $property->parameterNames;
 
@@ -80,8 +80,8 @@ final readonly class TargetSearch
             }
         }
 
-        if ($storesTargets) {
-            $session->rememberTargets($pool);
+        if ($session instanceof CorpusSession && $corpus instanceof SearchCorpus) {
+            $session->rememberTargets($corpus, $pool);
         }
 
         $targets = [];

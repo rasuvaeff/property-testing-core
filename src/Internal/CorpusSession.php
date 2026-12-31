@@ -73,22 +73,25 @@ final class CorpusSession
 
     /**
      * Seeds the pool of a search with the inputs an earlier one ended on, when
-     * the corpus keeps them. Answers whether the pool may be stored back with
-     * {@see rememberTargets()}: a recall that threw drops the corpus for the
-     * search only, and the counterexample it may find is still remembered.
+     * the corpus keeps them. Answers the corpus to store the pool back into
+     * with {@see rememberTargets()}, or null: a recall that threw drops the
+     * corpus for the search only, and the counterexample it may find is still
+     * remembered.
      */
-    public function recallTargets(SearchPool $pool): bool
+    public function recallTargets(SearchPool $pool): ?SearchCorpus
     {
-        if (!$this->corpus instanceof SearchCorpus) {
-            return false;
+        $corpus = $this->corpus;
+
+        if (!$corpus instanceof SearchCorpus) {
+            return null;
         }
 
         try {
-            $recalled = $this->corpus->recallTargets($this->propertyId, $this->parameterNames);
+            $recalled = $corpus->recallTargets($this->propertyId, $this->parameterNames);
         } catch (\Throwable $failure) {
             $this->listeners->emit(new CorpusFailed($this->propertyId, 'recallTargets', $failure));
 
-            return false;
+            return null;
         }
 
         foreach ($recalled as $label => $target) {
@@ -102,16 +105,12 @@ final class CorpusSession
             }
         }
 
-        return true;
+        return $corpus;
     }
 
-    public function rememberTargets(SearchPool $pool): void
+    public function rememberTargets(SearchCorpus $corpus, SearchPool $pool): void
     {
-        $corpus = $this->corpus;
-
-        if ($corpus instanceof SearchCorpus) {
-            $this->completes('rememberTargets', fn() => $corpus->rememberTargets($this->propertyId, $pool->export(), $this->parameterNames));
-        }
+        $this->completes('rememberTargets', fn() => $corpus->rememberTargets($this->propertyId, $pool->export(), $this->parameterNames));
     }
 
     /**

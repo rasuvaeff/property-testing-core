@@ -25,6 +25,7 @@ use Rasuvaeff\PropertyTesting\Internal\Shrinker;
 use Rasuvaeff\PropertyTesting\Internal\ShrinkTrials;
 use Rasuvaeff\PropertyTesting\Internal\TargetSearch;
 use Rasuvaeff\PropertyTesting\Runner\CallableTrialExecutor;
+use Rasuvaeff\PropertyTesting\Runner\CorpusEntry;
 use Rasuvaeff\PropertyTesting\Runner\Falsified;
 use Rasuvaeff\PropertyTesting\Runner\GaveUp;
 use Rasuvaeff\PropertyTesting\Runner\Passed;
@@ -244,6 +245,21 @@ final class PropertyRunnerSearchTest
         Assert::same(count($failed), 1);
         Assert::same($failed[0]->operation, 'recallTargets');
         Assert::same($corpus->rememberedTargets, []);
+    }
+
+    public function aSeedReplaySearchesWithoutTheStoredTargets(): void
+    {
+        // The replay repeats the recorded run, which knew nothing of the
+        // targets stored since: only the run proper resumes from them.
+        $corpus = new RecordingSearchCorpus(entries: [CorpusEntry::seed(7)]);
+
+        $result = $this->run(static function (int $a, int $b, int $c): void {
+            Target::maximize('sum', $a + $b + $c);
+        }, runs: 5, searchRuns: 5, corpus: $corpus);
+
+        Assert::instanceOf($result, Passed::class);
+        Assert::same($corpus->recalls, 1);
+        Assert::same(count($corpus->rememberedTargets), 1);
     }
 
     public function aSingleParameterPropertyIsSearchedToo(): void

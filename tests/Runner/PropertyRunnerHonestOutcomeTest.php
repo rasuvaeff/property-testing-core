@@ -15,8 +15,19 @@ use Rasuvaeff\PropertyTesting\Event\CorpusStored;
 use Rasuvaeff\PropertyTesting\Event\PropertyFinished;
 use Rasuvaeff\PropertyTesting\Gen;
 use Rasuvaeff\PropertyTesting\GenerationErrorException;
+use Rasuvaeff\PropertyTesting\Internal\CheckLoop;
+use Rasuvaeff\PropertyTesting\Internal\CorpusSession;
+use Rasuvaeff\PropertyTesting\Internal\DrawnInput;
+use Rasuvaeff\PropertyTesting\Internal\ExhaustiveWalk;
+use Rasuvaeff\PropertyTesting\Internal\FixedInputs;
+use Rasuvaeff\PropertyTesting\Internal\Listeners;
+use Rasuvaeff\PropertyTesting\Internal\PathReplay;
 use Rasuvaeff\PropertyTesting\Internal\Percent;
 use Rasuvaeff\PropertyTesting\Internal\PhaseCounters;
+use Rasuvaeff\PropertyTesting\Internal\RandomPhase;
+use Rasuvaeff\PropertyTesting\Internal\Shrinker;
+use Rasuvaeff\PropertyTesting\Internal\ShrinkTrials;
+use Rasuvaeff\PropertyTesting\Internal\TargetSearch;
 use Rasuvaeff\PropertyTesting\Runner\CallableTrialExecutor;
 use Rasuvaeff\PropertyTesting\Runner\Corpus;
 use Rasuvaeff\PropertyTesting\Runner\CorpusEntry;
@@ -46,6 +57,17 @@ use Testo\Test;
  */
 #[Test]
 #[Covers(PropertyRunner::class)]
+#[Covers(CheckLoop::class)]
+#[Covers(CorpusSession::class)]
+#[Covers(DrawnInput::class)]
+#[Covers(ExhaustiveWalk::class)]
+#[Covers(FixedInputs::class)]
+#[Covers(Listeners::class)]
+#[Covers(PathReplay::class)]
+#[Covers(RandomPhase::class)]
+#[Covers(ShrinkTrials::class)]
+#[Covers(Shrinker::class)]
+#[Covers(TargetSearch::class)]
 #[Covers(PhaseCounters::class)]
 #[Covers(EdgeCasedArbitrary::class)]
 #[Covers(Percent::class)]

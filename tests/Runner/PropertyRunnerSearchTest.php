@@ -11,9 +11,21 @@ use Rasuvaeff\PropertyTesting\Event\RunStarted;
 use Rasuvaeff\PropertyTesting\Event\TargetImproved;
 use Rasuvaeff\PropertyTesting\Gen;
 use Rasuvaeff\PropertyTesting\GenerationErrorException;
+use Rasuvaeff\PropertyTesting\Internal\CheckLoop;
+use Rasuvaeff\PropertyTesting\Internal\CorpusSession;
+use Rasuvaeff\PropertyTesting\Internal\DrawnInput;
+use Rasuvaeff\PropertyTesting\Internal\ExhaustiveWalk;
+use Rasuvaeff\PropertyTesting\Internal\FixedInputs;
+use Rasuvaeff\PropertyTesting\Internal\Listeners;
+use Rasuvaeff\PropertyTesting\Internal\PathReplay;
 use Rasuvaeff\PropertyTesting\Internal\PhaseCounters;
+use Rasuvaeff\PropertyTesting\Internal\RandomPhase;
 use Rasuvaeff\PropertyTesting\Internal\SearchPool;
+use Rasuvaeff\PropertyTesting\Internal\Shrinker;
+use Rasuvaeff\PropertyTesting\Internal\ShrinkTrials;
+use Rasuvaeff\PropertyTesting\Internal\TargetSearch;
 use Rasuvaeff\PropertyTesting\Runner\CallableTrialExecutor;
+use Rasuvaeff\PropertyTesting\Runner\CorpusEntry;
 use Rasuvaeff\PropertyTesting\Runner\Falsified;
 use Rasuvaeff\PropertyTesting\Runner\GaveUp;
 use Rasuvaeff\PropertyTesting\Runner\Passed;
@@ -39,6 +51,17 @@ use Testo\Test;
  */
 #[Test]
 #[Covers(PropertyRunner::class)]
+#[Covers(CheckLoop::class)]
+#[Covers(CorpusSession::class)]
+#[Covers(DrawnInput::class)]
+#[Covers(ExhaustiveWalk::class)]
+#[Covers(FixedInputs::class)]
+#[Covers(Listeners::class)]
+#[Covers(PathReplay::class)]
+#[Covers(RandomPhase::class)]
+#[Covers(ShrinkTrials::class)]
+#[Covers(Shrinker::class)]
+#[Covers(TargetSearch::class)]
 #[Covers(PhaseCounters::class)]
 #[Covers(SearchReport::class)]
 #[Covers(SearchPool::class)]
@@ -222,6 +245,21 @@ final class PropertyRunnerSearchTest
         Assert::same(count($failed), 1);
         Assert::same($failed[0]->operation, 'recallTargets');
         Assert::same($corpus->rememberedTargets, []);
+    }
+
+    public function aSeedReplaySearchesWithoutTheStoredTargets(): void
+    {
+        // The replay repeats the recorded run, which knew nothing of the
+        // targets stored since: only the run proper resumes from them.
+        $corpus = new RecordingSearchCorpus(entries: [CorpusEntry::seed(7)]);
+
+        $result = $this->run(static function (int $a, int $b, int $c): void {
+            Target::maximize('sum', $a + $b + $c);
+        }, runs: 5, searchRuns: 5, corpus: $corpus);
+
+        Assert::instanceOf($result, Passed::class);
+        Assert::same($corpus->recalls, 1);
+        Assert::same(count($corpus->rememberedTargets), 1);
     }
 
     public function aSingleParameterPropertyIsSearchedToo(): void

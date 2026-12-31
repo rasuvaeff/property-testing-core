@@ -23,16 +23,18 @@ final class RecordingSearchCorpus implements Corpus, SearchCorpus
 
     /**
      * @param Targets $targets
+     * @param list<CorpusEntry> $entries
      */
     public function __construct(
         private readonly array $targets = [],
         private readonly ?\Throwable $recallFailure = null,
+        private readonly array $entries = [],
     ) {}
 
     #[\Override]
     public function recall(string $id, array $parameterNames): array
     {
-        return [];
+        return $this->entries;
     }
 
     #[\Override]

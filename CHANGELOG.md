@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Fixed:** the package analyses clean under Psalm >= 7.46, which reports a generic named without type arguments in a parameter, return or property declaration as `MissingTypeArguments`. `ArbitraryInterface`, `Shrinkable` and `Enumerable` now declare `mixed` as the default type argument (`@template TValue = mixed`), so the bare names — this package's own and the ones in consumers' docblocks — stay valid where the value type is irrelevant; `RegexCompiler::oneOf()` is typed `OneOfArbitrary<string>`, and `ArrayArbitrary` restates the signature of its rebuild callable, which Psalm >= 7.47 no longer infers. No runtime change.
+- **Internal:** `PropertyRunner` is split into internal classes: shrinking, path replay, the corpus, the exhaustive walk, the target search and the check loop. Seeds, events, counterexamples and shrink paths are the same.
 
 ## 1.10.0 — 2026-12-20
 

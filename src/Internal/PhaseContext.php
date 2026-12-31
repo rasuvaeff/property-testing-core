@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Rasuvaeff\PropertyTesting\Internal;
 
-use Rasuvaeff\PropertyTesting\PropertyListener;
 use Rasuvaeff\PropertyTesting\Random;
 use Rasuvaeff\PropertyTesting\Runner\PropertyDefinition;
 use Rasuvaeff\PropertyTesting\Runner\TrialExecutor;
@@ -21,8 +20,8 @@ use Rasuvaeff\PropertyTesting\Runner\TrialExecutor;
 final readonly class PhaseContext
 {
     /**
-     * @param list<PropertyListener> $listeners
      * @param ?string $path The descent to follow instead of searching for one; null searches.
+     * @param int $startedAt The clock's reading when the phase began, which its budget counts from.
      */
     public function __construct(
         public PropertyDefinition $property,
@@ -31,10 +30,11 @@ final readonly class PhaseContext
         public int $seed,
         public PhaseCounters $counters,
         public SearchPool $pool,
-        public array $listeners,
+        public Listeners $listeners,
         public ?string $path,
         public int $runs,
         public int $maxDiscards,
         public int $maxSkips,
+        public int $startedAt,
     ) {}
 }

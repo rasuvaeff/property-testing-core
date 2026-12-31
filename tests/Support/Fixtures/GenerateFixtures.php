@@ -68,7 +68,7 @@ final class GenerateMethods
 
     public function arrayReference(#[Generate([GeneratorFactories::class, 'odd'])] int $number): void {}
 
-    public function stringReference(#[Generate('Rasuvaeff\PropertyTesting\Tests\Support\Fixtures\GeneratorFactories::odd')] int $number): void {}
+    public function stringReference(#[Generate(GeneratorFactories::class . '::odd')] int $number): void {}
 
     public function invokable(#[Generate(new InvokableFactory())] int $number): void {}
 

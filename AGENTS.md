@@ -239,8 +239,9 @@ make release-check
   the original as `previous` (#185). It is deliberately not a `PropertyResult`:
   the closed hierarchy stays closed, and the body never ran on that input.
   Both catches sit in `Internal\RandomPhase::run()` and
-  `Internal\TargetSearch::run()`; a new generation site needs both. A throw inside a shrink candidate's map is not this case — the
-  candidate is simply not accepted.
+  `Internal\TargetSearch::run()`; a new generation site needs both. A throw
+  inside a shrink candidate's map is not this case — the candidate is simply not
+  accepted.
   Sized collections (`uniqueArrayOf`, `dictOf`, `commands`) guarantee their
   minimum or throw — never return a too-small value.
 - `yield from` inside a generator that already `yield`ed causes integer-key

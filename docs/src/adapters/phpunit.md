@@ -20,6 +20,11 @@ Requires `phpunit/phpunit` `^11.5 || ^12.0 || ^13.0`. PHPUnit 13 requires PHP
 11 or 12 release. No configuration is needed: mix the trait into a `TestCase`
 and call `forAll()` from a test method.
 
+Coming from Eris? The
+[migration guide](https://github.com/rasuvaeff/property-testing-phpunit/blob/master/docs/migrating-from-eris.md)
+maps its generators onto `Gen`, lists what shrinks differently, and rewrites a
+complete test.
+
 ## Usage
 
 Map each property-body parameter to a generator, configure the run with the

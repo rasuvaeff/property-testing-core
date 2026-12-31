@@ -9,13 +9,8 @@ use Rasuvaeff\PropertyTesting\Classify;
 use Rasuvaeff\PropertyTesting\CounterExample;
 use Rasuvaeff\PropertyTesting\CoverageViolationException;
 use Rasuvaeff\PropertyTesting\DeadlineExceededException;
-use Rasuvaeff\PropertyTesting\Event\CorpusFailed;
-use Rasuvaeff\PropertyTesting\Event\CorpusPruned;
 use Rasuvaeff\PropertyTesting\Event\CorpusReplayed;
 use Rasuvaeff\PropertyTesting\Event\CorpusReplayInconclusive;
-use Rasuvaeff\PropertyTesting\Event\CorpusStored;
-use Rasuvaeff\PropertyTesting\Event\ExampleFinished;
-use Rasuvaeff\PropertyTesting\Event\ExampleStarted;
 use Rasuvaeff\PropertyTesting\Event\PropertyFinished;
 use Rasuvaeff\PropertyTesting\Event\PropertyNotExercised;
 use Rasuvaeff\PropertyTesting\Event\PropertyStarted;
@@ -24,13 +19,14 @@ use Rasuvaeff\PropertyTesting\Event\RunFailed;
 use Rasuvaeff\PropertyTesting\Event\RunPassed;
 use Rasuvaeff\PropertyTesting\Event\RunStarted;
 use Rasuvaeff\PropertyTesting\Event\TargetImproved;
-use Rasuvaeff\PropertyTesting\ExampleViolationException;
 use Rasuvaeff\PropertyTesting\GaveUpException;
 use Rasuvaeff\PropertyTesting\GenerationErrorException;
 use Rasuvaeff\PropertyTesting\GenerationExhaustedException;
-use Rasuvaeff\PropertyTesting\Internal\Domain;
+use Rasuvaeff\PropertyTesting\Internal\CorpusSession;
 use Rasuvaeff\PropertyTesting\Internal\DrawContext;
 use Rasuvaeff\PropertyTesting\Internal\DrawnInput;
+use Rasuvaeff\PropertyTesting\Internal\ExhaustiveWalk;
+use Rasuvaeff\PropertyTesting\Internal\FixedInputs;
 use Rasuvaeff\PropertyTesting\Internal\Listeners;
 use Rasuvaeff\PropertyTesting\Internal\PathReplay;
 use Rasuvaeff\PropertyTesting\Internal\Percent;
@@ -44,7 +40,6 @@ use Rasuvaeff\PropertyTesting\PathViolationException;
 use Rasuvaeff\PropertyTesting\PropertyListener;
 use Rasuvaeff\PropertyTesting\PropertyViolationException;
 use Rasuvaeff\PropertyTesting\Random;
-use Rasuvaeff\PropertyTesting\RegressionViolationException;
 use Rasuvaeff\PropertyTesting\Shrinkable;
 use Rasuvaeff\PropertyTesting\Target;
 use Rasuvaeff\PropertyTesting\TimeBudgetExceededException;
@@ -69,9 +64,12 @@ final readonly class PropertyRunner
 {
     private Clock $clock;
 
+    private FixedInputs $fixedInputs;
+
     public function __construct(?Clock $clock = null)
     {
         $this->clock = $clock ?? new MonotonicClock();
+        $this->fixedInputs = new FixedInputs($this->clock);
     }
 
     /**
@@ -90,6 +88,7 @@ final readonly class PropertyRunner
         $listeners = new Listeners(array_values(is_array($listeners) ? $listeners : iterator_to_array($listeners, preserve_keys: false)));
 
         $config = $property->config;
+        $session = new CorpusSession($corpus, $listeners, $property->id, $property->parameterNames);
 
         // A property that pins a phase set without the random phase and
         // declares no examples can only ever check a corpus entry, which
@@ -122,7 +121,7 @@ final readonly class PropertyRunner
         // serves the random phase and a seed replay), or the reason it is
         // not goes into the report and the phase samples.
         [$domainSize, $exhaustiveDeclined] = $config->exhaustive
-            ? $this->exhaustiveDomain($property, $config->exhaustiveBudget)
+            ? ExhaustiveWalk::decide($property, $config->exhaustiveBudget)
             : [null, null];
 
         $listeners->emit(new PropertyStarted($property->id, $seed, $runs));
@@ -131,7 +130,7 @@ final readonly class PropertyRunner
         $replayedCorpus = false;
 
         if ($config->runs(Phase::Examples)) {
-            $examples = $this->runExamples($property, $executor, $seed, $listeners);
+            $examples = $this->fixedInputs->examples($property, $executor, $seed, $listeners);
 
             if ($examples instanceof PropertyResult) {
                 return $this->finish($listeners, $property->id, $examples, coverageAssessed: false);
@@ -145,25 +144,13 @@ final readonly class PropertyRunner
         // any way — is reported immediately; only an entry whose replay passes
         // cleanly is pruned. An inconclusive replay must not delete the
         // recorded regression.
-        // A corpus that throws (a Redis server refusing the connection, a
-        // client error) is reported as a CorpusFailed event and dropped for the
-        // rest of this run: the corpus is memory, not a verdict, and its
-        // infrastructure failing must not fail — or abort — the property.
-        if ($corpus instanceof Corpus && $property->replayRegressions && $config->runs(Phase::Corpus)) {
-            try {
-                $recalled = $corpus->recall($property->id, $property->parameterNames);
-            } catch (\Throwable $failure) {
-                $listeners->emit(new CorpusFailed($property->id, 'recall', $failure));
-                $recalled = [];
-                $corpus = null;
-            }
-
-            foreach ($recalled as $entry) {
+        if ($property->replayRegressions && $config->runs(Phase::Corpus)) {
+            foreach ($session->recall() as $entry) {
                 $replayedCorpus = true;
 
                 if ($entry->isValues()) {
                     $listeners->emit(new CorpusReplayed($property->id, isValues: true, arguments: $entry->arguments, seed: $entry->seed));
-                    $replay = $this->replayRegression($property, $executor, $entry->arguments, $entry->seed);
+                    $replay = $this->fixedInputs->regression($property, $executor, $entry->arguments, $entry->seed);
 
                     if ($replay instanceof PropertyResult) {
                         return $this->finish($listeners, $property->id, $replay, coverageAssessed: false);
@@ -219,14 +206,7 @@ final readonly class PropertyRunner
                     }
                 }
 
-                // A failed prune is reported as CorpusFailed and the entry
-                // simply stays; the corpus stays in use, so a fresh
-                // counterexample below is still recorded.
-                if ($corpus instanceof Corpus && $this->corpusCall($listeners, $property->id, 'prune', static function () use ($corpus, $property, $entry): void {
-                    $corpus->prune($property->id, $entry);
-                })) {
-                    $listeners->emit(new CorpusPruned($property->id, $entry->isValues(), $entry->seed));
-                }
+                $session->prune($entry);
             }
         }
 
@@ -253,51 +233,13 @@ final readonly class PropertyRunner
             )), coverageAssessed: false);
         }
 
-        $result = $this->runPhase($property, $executor, new Random($seed, $config->edgeCases), $seed, $runs, $maxDiscards, $maxSkips, $listeners, $config->path, new PhaseCounters($domainSize, $exhaustiveDeclined, $discardedExamples), $corpus);
+        $result = $this->runPhase($property, $executor, new Random($seed, $config->edgeCases), $seed, $runs, $maxDiscards, $maxSkips, $listeners, $config->path, new PhaseCounters($domainSize, $exhaustiveDeclined, $discardedExamples), $session);
 
-        if ($corpus instanceof Corpus && $result instanceof Falsified) {
-            $counterExample = $result->counterExample();
-
-            if ($this->corpusCall($listeners, $property->id, 'remember', static function () use ($corpus, $property, $counterExample): void {
-                $corpus->remember($property->id, $counterExample, $property->parameterNames);
-            })) {
-                $listeners->emit(new CorpusStored($property->id, $counterExample));
-            }
+        if ($result instanceof Falsified) {
+            $session->remember($result->counterExample());
         }
 
         return $this->finish($listeners, $property->id, $result, $this->assessedCoverage($result));
-    }
-
-    /**
-     * Whether the property's parameter domain can be enumerated within
-     * $budget: the domain size when it can, otherwise the reason it cannot —
-     * naming the first parameter without a finite domain, or the size against
-     * the budget. In-body draws are not parameters and do not count.
-     *
-     * @return array{0: ?int, 1: ?string}
-     */
-    private function exhaustiveDomain(PropertyDefinition $property, int $budget): array
-    {
-        // One empty tuple is not a domain worth walking: it would check the
-        // property once whatever runs says. Sample instead, silently — the
-        // in-body draws are what varies.
-        if ($property->parameterNames === []) {
-            return [null, null];
-        }
-
-        foreach ($property->parameterNames as $name) {
-            if (Domain::sizeOf($property->generators[$name]) === null) {
-                return [null, sprintf('parameter "%s" has no finite domain to enumerate', $name)];
-            }
-        }
-
-        $size = Domain::product($property->generators) ?? PHP_INT_MAX;
-
-        if ($size > $budget) {
-            return [null, sprintf('the domain has %s inputs, above the exhaustive budget of %d', $size === PHP_INT_MAX ? 'more than ' . PHP_INT_MAX : (string) $size, $budget)];
-        }
-
-        return [$size, null];
     }
 
     /**
@@ -399,7 +341,7 @@ final readonly class PropertyRunner
         Listeners $listeners,
         ?string $path,
         PhaseCounters $counters,
-        ?Corpus $corpus = null,
+        ?CorpusSession $session = null,
     ): PropertyResult {
         $budgetMs = $property->config->budgetMs;
         $pool = new SearchPool();
@@ -418,7 +360,7 @@ final readonly class PropertyRunner
         // An enumerated domain is walked to its end regardless of $runs — a
         // discarded input is skipped, not resampled — and the walk is the
         // same for every seed; the seed still drives the in-body draws.
-        $enumeration = $counters->domainSize === null ? null : Domain::cartesian($this->enumerableGenerators($property));
+        $enumeration = $counters->domainSize === null ? null : ExhaustiveWalk::over($property);
 
         while ($enumeration instanceof \Generator ? $enumeration->valid() : $counters->checks < $runs) {
             $overrun = $this->budgetExceeded($property, $budgetMs, $phaseStart, $runs, $counters);
@@ -484,7 +426,7 @@ final readonly class PropertyRunner
         $search = null;
 
         if ($property->config->searchRuns > 0 && Target::directions() !== []) {
-            $verdict = $this->search($phase, $budgetMs, $phaseStart, $corpus);
+            $verdict = $this->search($phase, $budgetMs, $phaseStart, $session);
 
             if ($verdict instanceof PropertyResult) {
                 return $verdict;
@@ -710,34 +652,14 @@ final readonly class PropertyRunner
      *
      * @return PropertyResult|SearchReport The result that ended the search, or its report.
      */
-    private function search(PhaseContext $phase, ?int $budgetMs, int $phaseStart, ?Corpus $corpus): PropertyResult|SearchReport
+    private function search(PhaseContext $phase, ?int $budgetMs, int $phaseStart, ?CorpusSession $session): PropertyResult|SearchReport
     {
         $property = $phase->property;
         $random = $phase->random;
         $counters = $phase->counters;
         $pool = $phase->pool;
         $listeners = $phase->listeners;
-        if ($corpus instanceof SearchCorpus) {
-            try {
-                $recalled = $corpus->recallTargets($property->id, $property->parameterNames);
-            } catch (\Throwable $failure) {
-                $listeners->emit(new CorpusFailed($property->id, 'recallTargets', $failure));
-                $recalled = [];
-                $corpus = null;
-            }
-
-            foreach ($recalled as $label => $target) {
-                // A stored numeric label decodes to an int key, whatever the
-                // corpus declares.
-                $label = strval($label);
-                // A label the body now pushes the other way, or never
-                // reported this run, has nothing to resume from.
-                if ((Target::directions()[$label] ?? null) === $target['direction']) {
-                    $pool->recall($label, $target['direction'], $target['entries']);
-                }
-            }
-        }
-
+        $storesTargets = $session?->recallTargets($pool) ?? false;
         $evaluations = 0;
         $parameters = $property->parameterNames;
 
@@ -778,10 +700,8 @@ final readonly class PropertyRunner
             }
         }
 
-        if ($corpus instanceof SearchCorpus) {
-            $this->corpusCall($listeners, $property->id, 'rememberTargets', static function () use ($corpus, $property, $pool): void {
-                $corpus->rememberTargets($property->id, $pool->export(), $property->parameterNames);
-            });
+        if ($storesTargets) {
+            $session->rememberTargets($pool);
         }
 
         $targets = [];
@@ -843,29 +763,6 @@ final readonly class PropertyRunner
     }
 
     /**
-     * The generators in parameter order, as the enumerables
-     * {@see exhaustiveDomain()} already found them to be.
-     *
-     * @return array<string, \Rasuvaeff\PropertyTesting\Enumerable>
-     */
-    private function enumerableGenerators(PropertyDefinition $property): array
-    {
-        $enumerables = [];
-
-        foreach ($property->parameterNames as $name) {
-            $generator = $property->generators[$name];
-
-            if (!$generator instanceof \Rasuvaeff\PropertyTesting\Enumerable) {
-                throw new \LogicException(sprintf('Parameter "%s" was found enumerable and no longer is', $name));
-            }
-
-            $enumerables[$name] = $generator;
-        }
-
-        return $enumerables;
-    }
-
-    /**
      * A generator that threw is a bug in the generator, not an outcome of the
      * property: the body never ran, there is nothing to shrink. The run ends
      * with an exception that names the seed and the attempt, so the failure
@@ -907,160 +804,4 @@ final readonly class PropertyRunner
         );
     }
 
-    /**
-     * Runs the fixed examples (if any) before the random inputs, short-circuiting
-     * on the first failure — a pinned example is already minimal, so it is not
-     * shrunk. Returns the failing result, or — when all pass — how many of
-     * them the body discarded with {@see \Rasuvaeff\PropertyTesting\Assume::that()}:
-     * such an example passes, but checked nothing, and the statistics say so.
-     */
-    private function runExamples(
-        PropertyDefinition $property,
-        TrialExecutor $executor,
-        int $seed,
-        Listeners $listeners,
-    ): PropertyResult|int {
-        $timeoutMs = $property->config->timeoutMs;
-        $index = 0;
-        $discarded = 0;
-        // Examples may call Gen::draw(); their draws come from a dedicated
-        // deterministic stream so the random phase's sequence is untouched.
-        $random = new Random($seed, $property->config->edgeCases);
-
-        foreach ($property->examples as $arguments) {
-            $listeners->emit(new ExampleStarted($property->id, $index, $arguments));
-            Classify::beginRun();
-            DrawContext::arm($random);
-            $runStart = $this->clock->nanoseconds();
-            $outcome = $executor->execute($this->named($property->parameterNames, $arguments));
-            $runElapsedNs = $this->clock->nanoseconds() - $runStart;
-            DrawContext::disarm();
-            Classify::flushRun();
-
-            $exampleFailed = $outcome->isFailed();
-
-            // The per-run deadline applies to examples too: a pinned input can
-            // be the pathological one. Example arity matches the parameter
-            // list, so positional arguments are reported under their names.
-            // Evaluated before ExampleFinished so a timed-out example is not
-            // announced to listeners as successful; the assertion failure
-            // still wins when both happen.
-            $deadlineFailure = !$exampleFailed && $timeoutMs !== null && $runElapsedNs > $timeoutMs * 1_000_000
-                ? new DeadlineExceededException(
-                    propertyName: $property->name,
-                    arguments: $this->named($property->parameterNames, $arguments),
-                    elapsedMs: (float) $runElapsedNs / 1e6,
-                    timeoutMs: $timeoutMs,
-                )
-                : null;
-
-            $listeners->emit(new ExampleFinished($property->id, $index, $arguments, $exampleFailed ? $outcome->failure : $deadlineFailure));
-
-            if ($exampleFailed) {
-                return new ExampleFailed(new ExampleViolationException($index, $arguments, $outcome->failure));
-            }
-
-            if ($deadlineFailure instanceof DeadlineExceededException) {
-                return new DeadlineExceeded($deadlineFailure);
-            }
-
-            if ($outcome->isDiscarded() && !$outcome->isSkipped()) {
-                ++$discarded;
-            }
-
-            ++$index;
-        }
-
-        return $discarded;
-    }
-
-    /**
-     * Replays one recorded regression: the minimised input of an earlier failure,
-     * run once with the very values that failed. Returns the failing result, or
-     * the verdict on an entry that did not fail: {@see ReplayVerdict::Stale}
-     * when the input no longer falsifies the property (the caller then prunes
-     * it) — including when the run is discarded, which means the recorded input
-     * has fallen out of the property's domain — and
-     * {@see ReplayVerdict::Inconclusive} when the environment skipped the run
-     * instead of judging the input, where pruning would erase a live regression.
-     *
-     * Mirrors {@see runExamples()}'s lifecycle discipline: the input is not
-     * shrunk (it is already minimal) and the per-run deadline applies.
-     *
-     * @param array<string, mixed> $arguments The recorded input, keyed by parameter name.
-     * @param int $seed Seed of the run that recorded it.
-     */
-    private function replayRegression(
-        PropertyDefinition $property,
-        TrialExecutor $executor,
-        array $arguments,
-        int $seed,
-    ): PropertyResult|ReplayVerdict {
-        $timeoutMs = $property->config->timeoutMs;
-
-        // Recall validated the key set against the live signature; order the
-        // values the way the property declares its parameters.
-        $ordered = array_combine(
-            $property->parameterNames,
-            array_map(static fn(string $name): mixed => $arguments[$name], $property->parameterNames),
-        );
-
-        Classify::beginRun();
-        // A recorded regression may call Gen::draw(); its draws come from a
-        // dedicated deterministic stream keyed on the recording run's seed.
-        DrawContext::arm(new Random($seed, $property->config->edgeCases));
-        $runStart = $this->clock->nanoseconds();
-        $outcome = $executor->execute($ordered);
-        $runElapsedNs = $this->clock->nanoseconds() - $runStart;
-        DrawContext::disarm();
-        Classify::flushRun();
-
-        if ($outcome->isFailed()) {
-            return new RegressionFailed(new RegressionViolationException($arguments, $seed, $outcome->failure));
-        }
-
-        if ($timeoutMs !== null && $runElapsedNs > $timeoutMs * 1_000_000) {
-            return new DeadlineExceeded(new DeadlineExceededException(
-                propertyName: $property->name,
-                arguments: $arguments,
-                elapsedMs: (float) $runElapsedNs / 1e6,
-                timeoutMs: $timeoutMs,
-            ));
-        }
-
-        return $outcome->isSkipped() ? ReplayVerdict::Inconclusive : ReplayVerdict::Stale;
-    }
-
-    /**
-     * Whether one corpus operation completed. When it threw, the failure is
-     * announced as a {@see CorpusFailed} — visible without being the
-     * property's — and the caller drops the corpus for the rest of the run.
-     *
-     * @param 'remember'|'prune'|'rememberTargets' $operation
-     * @param \Closure(): void $call
-     */
-    private function corpusCall(Listeners $listeners, string $propertyId, string $operation, \Closure $call): bool
-    {
-        try {
-            $call();
-        } catch (\Throwable $failure) {
-            $listeners->emit(new CorpusFailed($propertyId, $operation, $failure));
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * @template TValue
-     *
-     * @param list<string> $parameterNames
-     * @param list<TValue> $arguments
-     * @return array<string, TValue>
-     */
-    private function named(array $parameterNames, array $arguments): array
-    {
-        return array_combine($parameterNames, $arguments);
-    }
 }
